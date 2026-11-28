@@ -86,12 +86,12 @@ export function leerRotulo(texto: string): Lectura | null {
 
       .ruta { list-style: none; margin: 0; padding: 0; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); overflow: hidden; }
       .ruta li { display: grid; grid-template-columns: 28px auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; font-size: 14.5px; background: var(--surface); }
-      .ruta.orden li { grid-template-columns: 30px 24px auto minmax(0, 1fr) auto; padding-left: 4px; gap: 8px; }
-      .asa { width: 30px; height: 36px; display: grid; place-items: center; color: var(--text-muted); font-size: 20px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 10px; }
+      .ruta.orden li { grid-template-columns: 36px 24px auto minmax(0, 1fr) auto; padding-left: 4px; gap: 8px; }
+      .asa { width: 36px; height: 40px; -webkit-touch-callout: none; display: grid; place-items: center; color: var(--text-muted); font-size: 20px; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 10px; }
       .asa:active { cursor: grabbing; color: var(--text); background: var(--hover); }
       .ruta li.arrastrando { position: relative; z-index: 5; box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22); border-radius: 12px; scale: 1.02; }
+      .ruta.moviendo, .ruta.moviendo * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
       .ruta.moviendo li:not(.arrastrando) { transition: transform 160ms var(--ease, ease); }
-      .ruta.guardando { opacity: 0.7; pointer-events: none; }
       .quitar { width: 36px; height: 36px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--text-muted); font-size: 20px; cursor: pointer; }
       .quitar:active { background: var(--hover); color: var(--danger); }
       .quitar:disabled { opacity: 0.4; }
@@ -203,13 +203,13 @@ export function leerRotulo(texto: string): Lectura | null {
             <button type="button" class="b b-icono" aria-label="Actualizar ruta" (click)="cargarRuta()"><ion-icon name="refresh-outline"></ion-icon></button>
           </div>
           @if (ruta().length) {
-            <ol class="ruta" [class.orden]="ruta().length > 1" [class.moviendo]="arrastrando() !== null" [class.guardando]="guardandoOrden()">
+            <ol class="ruta" [class.orden]="ruta().length > 1" [class.moviendo]="arrastrando() !== null">
               @for (p of ruta(); track p.clave; let i = $index) {
                 <li [class.nuevo]="p.clave === nuevo()" [class.arrastrando]="arrastrando() === p.clave">
                   @if (ruta().length > 1) {
                     <span class="asa" role="button" tabindex="0" title="Arrastra para cambiar el orden"
                       [attr.aria-label]="'Mover ' + (p.negocio === 'jyb' ? 'JYB' : 'Jasta') + ' #' + p.numero + ' (flechas arriba y abajo)'"
-                      (pointerdown)="agarrar($event, p.clave)" (keydown)="moverConTecla($event, p.clave)" (contextmenu)="$event.preventDefault()">
+                      (pointerdown)="agarrar($event, p.clave)" (touchstart)="tocarAsa($event, p.clave)" (keydown)="moverConTecla($event, p.clave)" (contextmenu)="$event.preventDefault()">
                       <ion-icon name="reorder-two-outline"></ion-icon></span>
                   }
                   <span class="n">{{ i + 1 }}.</span>
@@ -295,6 +295,7 @@ export class DespacharPage implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.alSoltar();
     this.cerrarCamara();
     void this.audio?.close();
   }
@@ -346,30 +347,57 @@ export class DespacharPage implements OnInit, OnDestroy {
 
   // ------------------------------------------------------------------ Ordenar la ruta (arrastrar)
 
-  private agarrado: { li: HTMLElement; asa: HTMLElement; scroller: HTMLElement; id: number; agarre: number; dy: number; y: number; raf: number; esperado: number | null } | null = null;
+  private agarrado: { li: HTMLElement; scroller: HTMLElement; agarre: number; dy: number; y: number; raf: number; esperado: number | null; esperando: number } | null = null;
 
-  /** Se agarra desde las rayas: el pedido sigue al dedo y los demás se corren */
+  /** Con mouse: se agarra desde las rayas (en el celular se usa tocarAsa, con eventos táctiles) */
   agarrar(e: PointerEvent, clave: string): void {
-    if (this.guardandoOrden() || this.agarrado || (e.pointerType === 'mouse' && e.button !== 0)) return;
-    const asa = e.currentTarget as HTMLElement;
-    const li = asa.closest('li') as HTMLElement | null;
-    if (!li) return;
+    if (e.pointerType === 'touch' || e.button !== 0) return;
     e.preventDefault();
-    try { asa.setPointerCapture(e.pointerId); } catch { /* sin captura */ }
-    this.ordenLocal.set(this.ruta().map((p) => p.clave));
-    this.arrastrando.set(clave);
+    if (!this.empezar(e.currentTarget as HTMLElement, clave, e.clientY)) return;
+    window.addEventListener('pointermove', this.alMover);
+    window.addEventListener('pointerup', this.alSoltar);
+    window.addEventListener('pointercancel', this.alSoltar);
+  }
+
+  /**
+   * En el celular: el dedo en las rayas mueve el pedido de una vez. Los eventos se escuchan en
+   * todo el documento: al cambiar de puesto la fila se mueve en la página y el iPhone deja de
+   * mandarle los eventos de puntero, que era lo que la dejaba trabada.
+   */
+  tocarAsa(e: TouchEvent, clave: string): void {
+    if (e.touches.length !== 1) return;
+    if (e.cancelable) e.preventDefault(); // ni scroll, ni selección de texto, ni menú del iPhone
+    if (!this.empezar(e.currentTarget as HTMLElement, clave, e.touches[0].clientY)) return;
+    document.addEventListener('touchmove', this.alMoverDedo, { passive: false });
+    document.addEventListener('touchend', this.alSoltar);
+    document.addEventListener('touchcancel', this.alSoltar);
+  }
+
+  private empezar(asa: HTMLElement, clave: string, y: number): boolean {
+    if (this.agarrado) this.alSoltar(); // uno que quedó a medias no bloquea el siguiente
+    const li = asa.closest('li') as HTMLElement | null;
+    if (!li) return false;
+    window.getSelection()?.removeAllRanges();
     let sc: HTMLElement | null = li.parentElement;
     while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
-    this.agarrado = { li, asa, scroller: sc ?? (document.scrollingElement as HTMLElement), id: e.pointerId, agarre: e.clientY - li.getBoundingClientRect().top, dy: 0, y: e.clientY, raf: 0, esperado: null };
-    asa.addEventListener('pointermove', this.alMover);
-    asa.addEventListener('pointerup', this.alSoltar);
-    asa.addEventListener('pointercancel', this.alSoltar);
+    this.ordenLocal.set(this.ruta().map((p) => p.clave));
+    this.arrastrando.set(clave);
+    this.agarrado = { li, scroller: sc ?? (document.scrollingElement as HTMLElement), agarre: y - li.getBoundingClientRect().top, dy: 0, y, raf: 0, esperado: null, esperando: 0 };
+    window.addEventListener('blur', this.alSoltar);
     navigator.vibrate?.(20);
     this.agarrado.raf = requestAnimationFrame(this.cuadro);
+    return true;
   }
 
   private alMover = (e: PointerEvent): void => {
-    if (this.agarrado && e.pointerId === this.agarrado.id) this.agarrado.y = e.clientY;
+    if (this.agarrado) this.agarrado.y = e.clientY;
+  };
+
+  private alMoverDedo = (e: TouchEvent): void => {
+    if (!this.agarrado) return;
+    if (e.cancelable) e.preventDefault();
+    const t = e.touches[0];
+    if (t) this.agarrado.y = t.clientY;
   };
 
   /** Cada cuadro: mueve la fila con el dedo, desplaza la página en los bordes y cambia de puesto al pasar la mitad de la vecina */
@@ -384,45 +412,53 @@ export class DespacharPage implements OnInit, OnDestroy {
     a.li.style.transform = `translateY(${a.dy}px)`;
     const lista = [...(a.li.parentElement?.children ?? [])] as HTMLElement[];
     const i = lista.indexOf(a.li);
-    if (a.esperado !== null && i !== a.esperado) {
+    // Espera a que se dibuje el cambio anterior (sin quedarse esperando para siempre)
+    if (a.esperado !== null && i !== a.esperado && ++a.esperando < 12) {
       a.raf = requestAnimationFrame(this.cuadro);
-      return; // todavía no se dibujó el cambio anterior
+      return;
     }
     a.esperado = null;
-    const r = a.li.getBoundingClientRect();
-    const centro = r.top + r.height / 2;
-    const mitad = (el: HTMLElement | undefined) => { if (!el) return NaN; const q = el.getBoundingClientRect(); return q.top + q.height / 2; };
-    let destino = -1;
-    if (centro > mitad(lista[i + 1])) destino = i + 1;
-    else if (centro < mitad(lista[i - 1])) destino = i - 1;
-    if (destino >= 0) {
-      this.mover(this.arrastrando()!, destino);
-      a.esperado = destino;
-      navigator.vibrate?.(8);
+    a.esperando = 0;
+    if (i >= 0) {
+      const r = a.li.getBoundingClientRect();
+      const centro = r.top + r.height / 2;
+      const mitad = (el: HTMLElement | undefined) => { if (!el) return NaN; const q = el.getBoundingClientRect(); return q.top + q.height / 2; };
+      let destino = -1;
+      if (centro > mitad(lista[i + 1])) destino = i + 1;
+      else if (centro < mitad(lista[i - 1])) destino = i - 1;
+      if (destino >= 0 && this.mover(this.arrastrando()!, destino)) {
+        a.esperado = destino;
+        navigator.vibrate?.(8);
+      }
     }
     a.raf = requestAnimationFrame(this.cuadro);
   };
 
-  private mover(clave: string, destino: number): void {
+  private mover(clave: string, destino: number): boolean {
     const ids = this.ruta().map((p) => p.clave);
     const desde = ids.indexOf(clave);
-    if (desde < 0 || destino < 0 || destino >= ids.length || destino === desde) return;
+    if (desde < 0 || destino < 0 || destino >= ids.length || destino === desde) return false;
     ids.splice(desde, 1);
     ids.splice(destino, 0, clave);
     this.ordenLocal.set(ids);
+    return true;
   }
 
   private alSoltar = (): void => {
+    window.removeEventListener('pointermove', this.alMover);
+    window.removeEventListener('pointerup', this.alSoltar);
+    window.removeEventListener('pointercancel', this.alSoltar);
+    window.removeEventListener('blur', this.alSoltar);
+    document.removeEventListener('touchmove', this.alMoverDedo);
+    document.removeEventListener('touchend', this.alSoltar);
+    document.removeEventListener('touchcancel', this.alSoltar);
     const a = this.agarrado;
     if (!a) return;
     cancelAnimationFrame(a.raf);
-    a.asa.removeEventListener('pointermove', this.alMover);
-    a.asa.removeEventListener('pointerup', this.alSoltar);
-    a.asa.removeEventListener('pointercancel', this.alSoltar);
     a.li.style.transform = '';
     this.agarrado = null;
     this.arrastrando.set(null);
-    void this.guardarOrden();
+    this.guardarOrden();
   };
 
   /** Sin dedo: con las flechas del teclado sobre las rayas */
@@ -432,7 +468,7 @@ export class DespacharPage implements OnInit, OnDestroy {
     const i = this.ruta().findIndex((p) => p.clave === clave);
     this.ordenLocal.set(this.ruta().map((p) => p.clave));
     this.mover(clave, i + (e.key === 'ArrowUp' ? -1 : 1));
-    void this.guardarOrden().then(() =>
+    this.guardarOrden().then(() =>
       setTimeout(() => (document.querySelector(`.ruta li:nth-child(${this.ruta().findIndex((p) => p.clave === clave) + 1}) .asa`) as HTMLElement | null)?.focus())
     );
   }
@@ -442,7 +478,14 @@ export class DespacharPage implements OnInit, OnDestroy {
    * que ya tenía la ruta, repartidas de nuevo). Así Mis entregas del mensajero y la ruta de los
    * dos negocios quedan en el orden nuevo.
    */
-  private async guardarOrden(): Promise<void> {
+  private guardando: Promise<void> = Promise.resolve();
+  /** Los guardados van uno tras otro (se puede seguir moviendo mientras se guarda) */
+  private guardarOrden(): Promise<void> {
+    this.guardando = this.guardando.then(() => this.guardarAhora());
+    return this.guardando;
+  }
+
+  private async guardarAhora(): Promise<void> {
     const m = this.mensajero();
     const nueva = this.ruta();
     if (!m || !this.ordenLocal()) return;
@@ -450,7 +493,7 @@ export class DespacharPage implements OnInit, OnDestroy {
     const horas = nueva.map((p) => p.cuando || ahora).sort((a, b) => a - b);
     for (let i = 1; i < horas.length; i++) if (horas[i] <= horas[i - 1]) horas[i] = horas[i - 1] + 1000;
     const cambios = nueva.map((p, i) => ({ p, at: horas[i] })).filter((x) => x.at !== x.p.cuando);
-    if (!cambios.length) { this.ordenLocal.set(null); return; }
+    if (!cambios.length) { if (!this.arrastrando()) this.ordenLocal.set(null); return; }
     const iso = (micros: number) => new Date(Math.floor(micros / 1000)).toISOString().replace('Z', String(micros % 1000).padStart(3, '0') + 'Z');
     const jasta = cambios.filter((x) => x.p.negocio === 'jasta').map((x) => ({ id: x.p.numero, at: iso(x.at) }));
     const jyb = cambios.filter((x) => x.p.negocio === 'jyb').map((x) => ({ numero: x.p.numero, at: iso(x.at) }));
@@ -466,7 +509,7 @@ export class DespacharPage implements OnInit, OnDestroy {
       const ajustar = (l: Parada[]) => l.map((p) => (nuevaHora.has(p.clave) ? { ...p, cuando: nuevaHora.get(p.clave)! } : p));
       this.rutaJasta.update(ajustar);
       this.rutaJyb.update(ajustar);
-      this.ordenLocal.set(null);
+      if (!this.arrastrando()) this.ordenLocal.set(null);
     } catch (e) {
       this.ultimo.set(this.resultado('jasta', 0, 'error', 'No se pudo guardar el orden: ' + mensajeError(e)));
       await this.cargarRuta();
