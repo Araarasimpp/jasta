@@ -1,4 +1,5 @@
 import { SupabaseClient } from '@supabase/supabase-js';
+import { subirVarios } from './archivos';
 
 /** Achica la foto (máx. 1600 px) y la deja en JPEG para subirla rápido */
 export async function prepararFoto(archivo: Blob, maximo = 1600, calidad = 0.88): Promise<Blob> {
@@ -22,9 +23,11 @@ export async function prepararFoto(archivo: Blob, maximo = 1600, calidad = 0.88)
 export async function subirFoto(sb: SupabaseClient, archivo: Blob, carpeta: string): Promise<string> {
   const [blob, mini] = await Promise.all([prepararFoto(archivo), prepararFoto(archivo, 360, 0.78)]);
   const ruta = `${carpeta}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.jpg`;
-  const { error } = await sb.storage.from('wp').upload(ruta, blob, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
-  if (error) throw error;
-  // Sin miniatura la app muestra la foto original, así que un fallo aquí no detiene nada
-  await sb.storage.from('wp').upload('mini/' + ruta, mini, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' }).catch(() => undefined);
-  return sb.storage.from('wp').getPublicUrl(ruta).data.publicUrl;
+  const [foto] = await subirVarios(sb, [
+    { bucket: 'wp', ruta, blob, tipo: 'image/jpeg' },
+    { bucket: 'wp', ruta: 'mini/' + ruta, blob: mini, tipo: 'image/jpeg' },
+  ]);
+  // Sin miniatura la app muestra la foto original, así que solo importa la foto
+  if (foto instanceof Error) throw foto;
+  return foto;
 }

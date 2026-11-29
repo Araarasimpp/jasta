@@ -71,3 +71,6 @@ Thumbs.db
 
 # Capturas de revisión de diseño
 .impeccable/review/
+
+# Llaves de Cloudflare R2 para scripts/migrar-r2.mjs
+.env.r2

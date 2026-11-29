@@ -3,10 +3,11 @@ export const environment = {
   production: true,
   supabaseUrl: 'https://ktksdoedeazkvohewqzx.supabase.co',
   supabaseKey: 'sb_publishable_oejAL5ZoXxdyFCRLCLyj8A_tNlI49IX',
-  // Fotos que vinieron del WordPress (productos y comprobantes), copiadas a Supabase Storage con la misma ruta
   // Llave pública (site key) de Cloudflare Turnstile. Vacía = sin verificación anti-robots.
   turnstileSiteKey: '0x4AAAAAAFZVvIoDg68UGInx',
-  uploadsUrl: 'https://ktksdoedeazkvohewqzx.supabase.co/storage/v1/object/public/wp/',
+  // Dirección pública del bucket de Cloudflare R2 (fotos, videos y fotos de perfil: wp/…, videos/…, avatars/…).
+  // Vacía = se siguen guardando en Supabase Storage. Ver shared/archivos.ts
+  archivosUrl: 'https://pub-e65cffc9cb7542ddaa7f0c2932a0804c.r2.dev/',
   // Pedidos de Variedades JYB (Kaesuri) en Mis entregas: función que valida la sesión de Jasta
   jybPuenteUrl: 'https://mswqdzpsynvdanxdfidf.supabase.co/functions/v1/jasta-puente',
   // Avisos en vivo de Variedades JYB (llave pública de ese proyecto)

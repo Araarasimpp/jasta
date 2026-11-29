@@ -6,6 +6,7 @@ import { NuevaVersionComponent } from './shared/version/nueva-version.component'
 import { activarArrastreDeHojas } from './shared/arrastrar-hojas';
 import { registrarIconos } from './shared/iconos';
 import { activarCopiadoVisual } from './shared/animar/animar';
+import { sinMini } from './shared/formato';
 
 @Component({
   selector: 'app-root',
@@ -38,7 +39,8 @@ export class AppComponent implements OnInit, OnDestroy {
   // Si una miniatura no existe (fotos viejas o recién subidas), se muestra la foto original
   private sinMini = (e: Event): void => {
     const img = e.target;
-    if (img instanceof HTMLImageElement && img.src.includes('/object/public/wp/mini/')) img.src = img.src.replace('/object/public/wp/mini/', '/object/public/wp/');
+    const original = img instanceof HTMLImageElement ? sinMini(img.src) : null;
+    if (original) (img as HTMLImageElement).src = original;
   };
 
   private injector = inject(Injector);

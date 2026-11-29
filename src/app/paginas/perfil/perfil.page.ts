@@ -13,6 +13,7 @@ import { RecortarFotoComponent } from '../../shared/recortar-foto/recortar-foto.
 import { TelegramPanelComponent } from '../../shared/telegram/telegram-panel.component';
 import { ROLES } from '../../shared/modelos';
 import { mensajeError } from '../../shared/formato';
+import { subirArchivo } from '../../shared/archivos';
 import { MisDatosPagoComponent } from './mis-datos-pago.component';
 
 /** Mi perfil y mi seguridad: nombre, teléfono, foto, contraseña y sesiones */
@@ -226,9 +227,7 @@ export class PerfilPage implements OnInit {
     try {
       // Nombre nuevo cada vez: no reemplaza archivos y la foto nueva se ve de una vez (sin caché)
       const ruta = `${uid}/foto-${Date.now()}.jpg`;
-      const { error } = await this.sb.client.storage.from('avatars').upload(ruta, blob, { contentType: 'image/jpeg', upsert: false });
-      if (error) throw error;
-      const url = this.sb.client.storage.from('avatars').getPublicUrl(ruta).data.publicUrl;
+      const url = await subirArchivo(this.sb.client, { bucket: 'avatars', ruta, blob, tipo: 'image/jpeg' });
       if (await this.guardarPerfil(url)) {
         this.foto.set(url);
         this.porRecortar.set(null);

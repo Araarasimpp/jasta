@@ -5,6 +5,7 @@ import { closeOutline, videocamOutline, filmOutline } from 'ionicons/icons';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { ToastService } from '../toast/toast.service';
 import { mensajeError } from '../formato';
+import { subirArchivo } from '../archivos';
 
 export const MAX_VIDEOS = 3;
 /** Igual al límite del bucket "videos" (el plan gratis de Supabase tiene poco espacio) */
@@ -108,9 +109,8 @@ export class VideosProductoComponent {
       const ext = (f.name.match(/\.(mp4|mov|m4v|webm|3gp)$/i)?.[1] ?? (f.type.includes('quicktime') ? 'mov' : 'mp4')).toLowerCase();
       const ruta = `productos/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
       const tipo = f.type || (ext === 'mov' ? 'video/quicktime' : 'video/mp4');
-      const { error } = await this.sb.client.storage.from('videos').upload(ruta, f, { contentType: tipo, upsert: false });
-      if (error) throw error;
-      this.cambio.emit([...this.videos, this.sb.client.storage.from('videos').getPublicUrl(ruta).data.publicUrl]);
+      const url = await subirArchivo(this.sb.client, { bucket: 'videos', ruta, blob: f, tipo });
+      this.cambio.emit([...this.videos, url]);
     } catch (e) {
       const m = mensajeError(e);
       this.toast.error(/exceeded|too large|maximum/i.test(m) ? `El video supera los ${this.maxMb} MB permitidos.` : 'No se pudo subir el video: ' + m);

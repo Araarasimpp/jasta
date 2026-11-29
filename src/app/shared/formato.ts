@@ -1,4 +1,4 @@
-import { environment } from '../../environments/environment';
+import { rutaDe, urlPublica } from './archivos';
 
 const COP = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
 const NUM = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 0 });
@@ -11,11 +11,14 @@ export function numero(v: number | null | undefined): string {
   return NUM.format(Number(v ?? 0));
 }
 
-/** Rutas de WordPress ("2026/07/foto.jpg") o URLs completas → URL que se puede mostrar */
+/**
+ * Rutas de WordPress ("2026/07/foto.jpg", copiadas al bucket wp con la misma ruta)
+ * o URLs completas → URL que se puede mostrar
+ */
 export function urlImagen(ruta: string | null | undefined): string | null {
   if (!ruta) return null;
   if (/^https?:\/\//.test(ruta)) return ruta;
-  return environment.uploadsUrl + ruta.replace(/^\/+/, '');
+  return urlPublica('wp', ruta.replace(/^\/+/, ''));
 }
 
 /**
@@ -24,8 +27,15 @@ export function urlImagen(ruta: string | null | undefined): string | null {
  */
 export function urlMini(ruta: string | null | undefined): string | null {
   const u = urlImagen(ruta);
-  if (!u || !u.includes('/object/public/wp/') || u.includes('/object/public/wp/mini/')) return u;
-  return u.replace('/object/public/wp/', '/object/public/wp/mini/');
+  const r = u ? rutaDe(u, 'wp') : null;
+  if (!u || r === null || r.startsWith('mini/')) return u;
+  return urlPublica('wp', 'mini/' + r);
+}
+
+/** La foto original de una miniatura (o null si no es una miniatura) */
+export function sinMini(url: string): string | null {
+  const r = rutaDe(url, 'wp');
+  return r?.startsWith('mini/') ? url.replace('/wp/mini/', '/wp/') : null;
 }
 
 /** Mensaje legible a partir de un error de Supabase */

@@ -19,6 +19,7 @@ import { VideosProductoComponent } from '../../shared/videos-producto/videos-pro
 import { CargaMasivaComponent } from './carga-masiva.component';
 import { EsqueletoComponent } from '../../shared/esqueleto/esqueleto.component';
 import { PesosDirective } from '../../shared/pesos/pesos.directive';
+import { borrarArchivos } from '../../shared/archivos';
 
 type Filtro = 'activos' | 'agotados' | 'bajo' | 'inactivos' | 'todos';
 
@@ -353,8 +354,7 @@ export class ProductosPage implements OnInit {
   }
 
   private async borrarVideos(urls: string[]): Promise<void> {
-    const rutas = urls.map((u) => u.split('/storage/v1/object/public/videos/')[1]).filter((r): r is string => !!r);
-    if (rutas.length) await this.sb.client.storage.from('videos').remove(rutas.map(decodeURIComponent));
+    await borrarArchivos(this.sb.client, 'videos', urls);
   }
 
   /** La foto en grande, sin abrir el formulario de edición */

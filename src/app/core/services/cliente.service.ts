@@ -1,5 +1,6 @@
 import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { SupabaseService } from './supabase.service';
+import { subirArchivo } from '../../shared/archivos';
 import { environment } from '../../../environments/environment';
 
 export interface ClienteDireccion {
@@ -239,9 +240,7 @@ export class ClienteService {
     const uid = this.sb.session()?.user.id;
     if (!uid) throw new Error('Inicia sesión otra vez');
     const ruta = `${uid}/foto-${Date.now()}.jpg`;
-    const { error } = await this.sb.client.storage.from('avatars').upload(ruta, blob, { contentType: 'image/jpeg', upsert: false });
-    if (error) throw error;
-    const url = this.sb.client.storage.from('avatars').getPublicUrl(ruta).data.publicUrl;
+    const url = await subirArchivo(this.sb.client, { bucket: 'avatars', ruta, blob, tipo: 'image/jpeg' });
     await this.ponerFoto(url);
   }
 

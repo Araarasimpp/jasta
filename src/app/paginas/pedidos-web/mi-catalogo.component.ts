@@ -5,6 +5,7 @@ import { ToastService } from '../../shared/toast/toast.service';
 import { AvatarComponent } from '../../shared/avatar/avatar.component';
 import { RecortarFotoComponent } from '../../shared/recortar-foto/recortar-foto.component';
 import { mensajeError, pesos, urlMini } from '../../shared/formato';
+import { subirArchivo } from '../../shared/archivos';
 
 interface Prod { id: number; nombre: string; precio: number; imagen_url: string | null; agotado: boolean }
 interface Perfil { foto_url: string | null; bio: string | null; destacados: number[] }
@@ -188,9 +189,7 @@ export class MiCatalogoComponent implements OnInit {
     this.subiendo.set(true);
     try {
       const ruta = `${uid}/catalogo-${Date.now()}.jpg`;
-      const { error } = await this.sb.client.storage.from('avatars').upload(ruta, blob, { contentType: 'image/jpeg', upsert: false });
-      if (error) throw error;
-      this.foto.set(this.sb.client.storage.from('avatars').getPublicUrl(ruta).data.publicUrl);
+      this.foto.set(await subirArchivo(this.sb.client, { bucket: 'avatars', ruta, blob, tipo: 'image/jpeg' }));
       this.porRecortar.set(null);
       await this.guardar();
     } catch (e) {
