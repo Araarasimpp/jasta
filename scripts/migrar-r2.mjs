@@ -1,5 +1,6 @@
-// Copia las fotos, videos y fotos de perfil de Supabase Storage a Cloudflare R2,
-// con la misma ruta: wp/… → wp/…, videos/… → videos/…, avatars/… → avatars/…
+// Copia los archivos de Supabase Storage a Cloudflare R2, con la misma ruta:
+//   públicos (jasta-archivos): wp/… → wp/…, videos/… → videos/…, avatars/… → avatars/…
+//   privados (jasta-privado):  comprobantes/… → comprobantes/…, chat/… → chat/…
 //
 // Se puede correr varias veces: lo que ya está en R2 (mismo tamaño) se salta.
 // Nada se borra en Supabase; eso se hace a mano cuando todo esté revisado.
@@ -14,8 +15,9 @@ import { readFileSync, existsSync } from 'node:fs';
 import { AwsClient } from 'aws4fetch';
 
 const SUPABASE = 'https://ktksdoedeazkvohewqzx.supabase.co';
-const BUCKETS = ['wp', 'videos', 'avatars'];
-const CACHE = 'public, max-age=31536000, immutable';
+const BUCKETS = ['wp', 'videos', 'avatars', 'comprobantes', 'chat'];
+const PRIVADOS = new Set(['comprobantes', 'chat']);
+const cache = (bucket) => (PRIVADOS.has(bucket) ? 'private' : 'public') + ', max-age=31536000, immutable';
 const A_LA_VEZ = 8;
 const PROBAR = process.argv.includes('--probar');
 
@@ -33,7 +35,8 @@ if (falta.length) {
 const SERVICIO = process.env.SUPABASE_SERVICE_ROLE_KEY;
 // Las llaves nuevas (sb_secret_…) van solo en "apikey"; las viejas (JWT service_role) también en Authorization
 const AUTH = SERVICIO.startsWith('sb_') ? { apikey: SERVICIO } : { apikey: SERVICIO, authorization: `Bearer ${SERVICIO}` };
-const R2 = `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${process.env.R2_BUCKET}`;
+const CUENTA = `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
+const destinoDe = (bucket) => `${CUENTA}/${PRIVADOS.has(bucket) ? process.env.R2_BUCKET_PRIVADO || 'jasta-privado' : process.env.R2_BUCKET}`;
 const r2 = new AwsClient({ accessKeyId: process.env.R2_ACCESS_KEY_ID, secretAccessKey: process.env.R2_SECRET_ACCESS_KEY, service: 's3', region: 'auto' });
 
 const ruta = (r) => r.split('/').map(encodeURIComponent).join('/');
@@ -58,22 +61,22 @@ async function listar(bucket, carpeta = '') {
   }
 }
 
-async function yaEsta(clave, tam) {
-  const r = await r2.fetch(`${R2}/${ruta(clave)}`, { method: 'HEAD' });
+async function yaEsta(bucket, clave, tam) {
+  const r = await r2.fetch(`${destinoDe(bucket)}/${ruta(clave)}`, { method: 'HEAD' });
   return r.ok && (tam < 0 || Number(r.headers.get('content-length')) === tam);
 }
 
 async function copiar(bucket, { nombre, tam }) {
   const clave = `${bucket}/${nombre}`;
-  if (await yaEsta(clave, tam)) return 'saltado';
+  if (await yaEsta(bucket, clave, tam)) return 'saltado';
   if (PROBAR) return 'falta';
   const origen = await fetch(`${SUPABASE}/storage/v1/object/${bucket}/${ruta(nombre)}`, { headers: AUTH });
   if (!origen.ok) throw new Error(`descarga ${origen.status}`);
   const cuerpo = new Uint8Array(await origen.arrayBuffer());
-  const subida = await r2.fetch(`${R2}/${ruta(clave)}`, {
+  const subida = await r2.fetch(`${destinoDe(bucket)}/${ruta(clave)}`, {
     method: 'PUT',
     body: cuerpo,
-    headers: { 'content-type': origen.headers.get('content-type') ?? 'application/octet-stream', 'cache-control': CACHE },
+    headers: { 'content-type': origen.headers.get('content-type') ?? 'application/octet-stream', 'cache-control': cache(bucket) },
   });
   if (!subida.ok) throw new Error(`subida ${subida.status} ${await subida.text()}`);
   return 'copiado';

@@ -63,16 +63,35 @@ async function correoMensajero(token: string, mensajeroId: unknown): Promise<str
   return j;
 }
 
-/** Copia la foto del comprobante del bucket de Jasta al de Kaesuri y devuelve la ruta en Kaesuri */
+/**
+ * La foto de un comprobante de Jasta. Están en Cloudflare R2: la función r2-subir de Jasta
+ * da un enlace de 1 hora si esta sesión puede verla. Si no está ahí (lo subió una versión
+ * vieja de la app), se busca en el Storage de Jasta.
+ */
+async function leerComprobanteJasta(token: string, ruta: string): Promise<Response | null> {
+  const h = { apikey: JASTA_KEY, Authorization: `Bearer ${token}` };
+  const f = await fetch(`${JASTA_URL}/functions/v1/r2-subir`, {
+    method: 'POST',
+    headers: { ...h, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accion: 'ver', archivos: [{ bucket: 'comprobantes', ruta }] }),
+  });
+  const url = f.ok ? ((await f.json().catch(() => null))?.urls?.[0] as string | null) : null;
+  if (url) {
+    const r = await fetch(url);
+    if (r.ok) return r;
+  }
+  const viejo = await fetch(`${JASTA_URL}/storage/v1/object/authenticated/comprobantes/${ruta}`, { headers: h });
+  return viejo.ok ? viejo : null;
+}
+
+/** Copia la foto del comprobante de Jasta al bucket de Kaesuri y devuelve la ruta en Kaesuri */
 async function copiarComprobante(token: string, uid: string, origen: string, pedidoId: string): Promise<string> {
   if (!origen.startsWith(PREFIJO)) throw new Error('Comprobante no válido');
   const ruta = origen.slice(PREFIJO.length);
   // Solo fotos que subió esta misma persona
   if (ruta.split('/')[0] !== uid) throw new Error('Comprobante no válido');
-  const r = await fetch(`${JASTA_URL}/storage/v1/object/authenticated/comprobantes/${ruta}`, {
-    headers: { apikey: JASTA_KEY, Authorization: `Bearer ${token}` },
-  });
-  if (!r.ok) throw new Error('No se pudo leer la foto del comprobante');
+  const r = await leerComprobanteJasta(token, ruta);
+  if (!r) throw new Error('No se pudo leer la foto del comprobante');
   const tipo = r.headers.get('content-type') ?? 'image/jpeg';
   const destino = `${pedidoId}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ruta.split('.').pop() || 'jpg'}`;
   const { error } = await db.storage.from('comprobantes').upload(destino, await r.arrayBuffer(), { contentType: tipo, upsert: false });

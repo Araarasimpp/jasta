@@ -1,4 +1,8 @@
-// Puente para que el mensajero entregue pedidos de Jasta desde la app de Variedades JYB (Kaesuri).
+// Copia de la función kaesuri-puente del proyecto de Jasta, que usa esta app (Variedades JYB).
+// Se despliega en Jasta (no en Kaesuri) con verify_jwt = false.
+//
+// Puente para que el mensajero entregue pedidos de Jasta desde la app de Variedades JYB (Kaesuri),
+// y para que quien despacha en Kaesuri escanee también los rótulos de Jasta.
 // Es el espejo de jasta-puente (en el proyecto de Kaesuri).
 //
 // La app de Kaesuri llama aquí con su propia sesión (Authorization: Bearer <token de Kaesuri>).
@@ -11,7 +15,12 @@
 // POST { accion: 'entregar', pedido_id, tipo, efectivo, transferencia, comprobantes? }  comprobantes = rutas del bucket de Kaesuri
 // POST { accion: 'cerrar_cuadre' }
 // POST { accion: 'entregadas', desde?, hasta? }  (ISO)
+// POST { accion: 'asignar', domiciliario_id, pedido }   quien despacha en Kaesuri escanea un rótulo de Jasta
+// POST { accion: 'ruta_de', domiciliario_id }           lo que lleva ese domiciliario en Jasta (para despachar)
+// POST { accion: 'quitar', domiciliario_id, pedido }    se escaneó por error: sale de la ruta y vuelve a Alistados
+// POST { accion: 'ordenar', domiciliario_id, items: [{ id, at }] }   orden de la ruta arrastrado en Despachar
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { AwsClient } from 'npm:aws4fetch@1.0.20';
 
 // Proyecto de Kaesuri (la llave es la pública)
 const KAESURI_URL = 'https://mswqdzpsynvdanxdfidf.supabase.co';
@@ -31,6 +40,28 @@ const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SE
   auth: { persistSession: false },
 });
 
+// Los comprobantes de Jasta están en Cloudflare R2 (bucket privado, carpeta comprobantes/)
+const r2 = new AwsClient({
+  accessKeyId: Deno.env.get('R2_ACCESS_KEY_ID')!,
+  secretAccessKey: Deno.env.get('R2_SECRET_ACCESS_KEY')!,
+  service: 's3',
+  region: 'auto',
+});
+const R2_COMPROBANTES = `https://${Deno.env.get('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com/${Deno.env.get('R2_BUCKET_PRIVADO') ?? 'jasta-privado'}/comprobantes`;
+
+async function guardarEnR2(ruta: string, cuerpo: ArrayBuffer, tipo: string): Promise<void> {
+  const r = await r2.fetch(`${R2_COMPROBANTES}/${ruta}`, {
+    method: 'PUT',
+    body: cuerpo,
+    headers: { 'content-type': tipo, 'cache-control': 'private, max-age=31536000, immutable' },
+  });
+  if (!r.ok) throw new Error('No se pudo guardar la foto del comprobante');
+}
+
+async function borrarDeR2(rutas: string[]): Promise<void> {
+  await Promise.all(rutas.map((r) => r2.fetch(`${R2_COMPROBANTES}/${r}`, { method: 'DELETE' }).catch(() => undefined)));
+}
+
 /** Correo de quien tiene la sesión en Kaesuri, o null si la sesión no sirve */
 async function correoKaesuri(token: string): Promise<string | null> {
   const r = await fetch(`${KAESURI_URL}/auth/v1/user`, { headers: { apikey: KAESURI_KEY, Authorization: `Bearer ${token}` } });
@@ -39,7 +70,24 @@ async function correoKaesuri(token: string): Promise<string | null> {
   return typeof u?.email === 'string' ? u.email : null;
 }
 
-/** Copia una foto del bucket de comprobantes de Kaesuri a la carpeta del mensajero en Jasta */
+/**
+ * Correo del domiciliario de Kaesuri y nombre de quien despacha. Kaesuri solo lo da si quien
+ * llama puede despachar (admin o despachador), así que esto también comprueba el permiso.
+ */
+async function despachoKaesuri(token: string, domiciliarioId: unknown): Promise<{ email: string; despachador: string }> {
+  const id = String(domiciliarioId ?? '');
+  if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('Domiciliario no válido');
+  const r = await fetch(`${KAESURI_URL}/rest/v1/rpc/despacho_domiciliario`, {
+    method: 'POST',
+    headers: { apikey: KAESURI_KEY, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_dom: id }),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || typeof j?.email !== 'string') throw new Error(j?.message || 'No tienes permiso para despachar');
+  return { email: j.email, despachador: String(j.despachador ?? '') };
+}
+
+/** Copia una foto del bucket de comprobantes de Kaesuri a la carpeta del mensajero en Jasta (R2) */
 async function copiarComprobante(token: string, carpeta: string, ruta: string): Promise<string> {
   // En Kaesuri las rutas son nombres de archivo sueltos ('<pedido>-<hora>.jpg')
   if (!/^[A-Za-z0-9._-]+$/.test(ruta)) throw new Error('Comprobante no válido');
@@ -49,8 +97,7 @@ async function copiarComprobante(token: string, carpeta: string, ruta: string): 
   if (!r.ok) throw new Error('No se pudo leer la foto del comprobante');
   const tipo = r.headers.get('content-type') ?? 'image/jpeg';
   const destino = `${carpeta}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${ruta.split('.').pop() || 'jpg'}`;
-  const { error } = await db.storage.from('comprobantes').upload(destino, await r.arrayBuffer(), { contentType: tipo, upsert: false });
-  if (error) throw new Error('No se pudo guardar la foto del comprobante');
+  await guardarEnR2(destino, await r.arrayBuffer(), tipo);
   return destino;
 }
 
@@ -92,7 +139,7 @@ Deno.serve(async (req) => {
         try {
           for (const o of origenes) subidas.push(await copiarComprobante(token, carpeta, o));
         } catch (e) {
-          if (subidas.length) await db.storage.from('comprobantes').remove(subidas);
+          if (subidas.length) await borrarDeR2(subidas);
           throw e;
         }
       }
@@ -105,7 +152,7 @@ Deno.serve(async (req) => {
         p_evidencias: subidas.map((s) => 'sb://comprobantes/' + s),
       });
       if (error) {
-        if (subidas.length) await db.storage.from('comprobantes').remove(subidas);
+        if (subidas.length) await borrarDeR2(subidas);
         throw error;
       }
       return responder({ ok: true });
@@ -122,6 +169,39 @@ Deno.serve(async (req) => {
       const { data, error } = await db.rpc('kaesuri_entregadas', { p_email: email, p_desde: fecha(body.desde), p_hasta: fecha(body.hasta) });
       if (error) throw error;
       return responder(data);
+    }
+
+    // ---- Despachar desde Kaesuri (solo quien despacha allá: lo comprueba despachoKaesuri)
+
+    if (body.accion === 'asignar' || body.accion === 'quitar') {
+      const pedido = Number(body.pedido);
+      if (!Number.isInteger(pedido) || pedido <= 0) return responder({ error: 'Pedido no válido' }, 400);
+      const d = await despachoKaesuri(token, body.domiciliario_id);
+      const { data, error } = await db.rpc(body.accion === 'asignar' ? 'kaesuri_asignar' : 'kaesuri_quitar', {
+        p_email_mens: d.email,
+        p_pedido: pedido,
+        p_desp: d.despachador,
+      });
+      if (error) throw error;
+      return responder(data);
+    }
+
+    if (body.accion === 'ruta_de') {
+      const d = await despachoKaesuri(token, body.domiciliario_id);
+      const { data, error } = await db.rpc('kaesuri_ruta_de', { p_email_mens: d.email });
+      if (error) throw error;
+      return responder(data);
+    }
+
+    if (body.accion === 'ordenar') {
+      const d = await despachoKaesuri(token, body.domiciliario_id);
+      const items = (Array.isArray(body.items) ? body.items : [])
+        .map((x) => ({ id: Number((x as { id?: unknown })?.id), at: String((x as { at?: unknown })?.at ?? '') }))
+        .filter((x) => Number.isInteger(x.id) && x.id > 0 && !isNaN(Date.parse(x.at)))
+        .slice(0, 200);
+      const { data, error } = await db.rpc('kaesuri_ordenar', { p_email_mens: d.email, p_items: items });
+      if (error) throw error;
+      return responder({ ordenados: data });
     }
 
     return responder({ error: 'Acción no válida' }, 400);

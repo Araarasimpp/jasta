@@ -11,6 +11,7 @@ import { ToastService } from '../toast/toast.service';
 import { mensajeError } from '../formato';
 import { formatoFechaCO, formatoHoraCO } from '../fecha-colombia';
 import { prepararFoto } from '../fotos';
+import { subirArchivo, verPrivados } from '../archivos';
 import { VisorService } from '../visor/visor.service';
 import { aBase64, pedirIa } from '../ia';
 import { EsqueletoComponent } from '../esqueleto/esqueleto.component';
@@ -605,9 +606,9 @@ export class ChatPedidoComponent implements OnInit, AfterViewInit, OnDestroy {
     const faltan = [...new Set(lista.map((m) => m.adjunto).filter((a): a is string => !!a && a.startsWith(PREFIJO_CHAT) && !this.urls().has(a)))];
     if (!faltan.length) return;
     try {
-      const { data } = await this.sb.client.storage.from('chat').createSignedUrls(faltan.map((a) => a.slice(PREFIJO_CHAT.length)), 3600);
+      const firmadas = await verPrivados(this.sb.client, faltan);
       const mapa = new Map(this.urls());
-      for (const f of data ?? []) if (f.path && f.signedUrl) mapa.set(PREFIJO_CHAT + f.path, f.signedUrl);
+      for (const [ref, url] of firmadas) mapa.set(ref, url);
       this.urls.set(mapa);
     } catch {
       /* sin señal: se intenta de nuevo en la próxima recarga */
@@ -622,9 +623,7 @@ export class ChatPedidoComponent implements OnInit, AfterViewInit, OnDestroy {
     const uid = this.sb.session()?.user.id;
     if (!uid) throw new Error('Tu sesión se cerró, vuelve a entrar');
     const ruta = `${this.pedidoId}/${uid}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-    const { error } = await this.sb.client.storage.from('chat').upload(ruta, blob, { contentType: tipo, upsert: false });
-    if (error) throw error;
-    return PREFIJO_CHAT + ruta;
+    return subirArchivo(this.sb.client, { bucket: 'chat', ruta, blob, tipo });
   }
 
   async elegirFoto(ev: Event): Promise<void> {
