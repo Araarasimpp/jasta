@@ -194,3 +194,14 @@ end $function$;
 revoke execute on function public.crear_envio_devolucion(bigint, numeric, numeric, jsonb) from public, anon;
 grant execute on function public.crear_envio_devolucion(bigint, numeric, numeric, jsonb) to authenticated;
 -- devoluciones_lista y garantias_pendientes devuelven también envio_pedido_id y envio_estado (y total/domicilio del envío)
+
+-- ----------------------------------------------------------------------------
+-- (YA APLICADO) El domicilio del envío lo puede pagar el cliente.
+-- crear_envio_devolucion lee p_detalle->>'paga_cliente' (misma firma). Si es true:
+--   * el total del envío = deducible + domicilio (el mensajero se lo cobra al cliente;
+--     en su cuadre se le descuenta el domicilio como en cualquier pedido),
+--   * no se anota el gasto de transporte,
+--   * devoluciones.domicilio (lo que le costó al negocio) no sube,
+--   * la nota del pedido dice "lo paga el cliente".
+-- Si es false (o no viene) queda igual que antes: lo paga el negocio y va a Gastos.
+-- ----------------------------------------------------------------------------

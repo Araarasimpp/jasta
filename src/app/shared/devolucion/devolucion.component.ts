@@ -53,6 +53,10 @@ const MOTIVOS = [
       .paso button { width: 32px; height: 32px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 18px; cursor: pointer; }
       .paso button:disabled { opacity: .4; cursor: default; }
       .paso span { min-width: 22px; text-align: center; font-family: var(--mono-font); font-weight: 700; }
+      .quien { display: flex; gap: 18px; flex-wrap: wrap; }
+      .quien .check { align-items: center; white-space: nowrap; }
+      .quien input[type='radio'] { width: 18px; height: 18px; min-height: 0; margin: 0; padding: 0; flex: none; accent-color: var(--accent); }
+      .lbl { font-size: 13px; font-weight: 600; color: var(--text-soft); }
       .check { display: flex; gap: 8px; align-items: flex-start; font-size: 13.5px; }
       .nota-com { margin: 0; font-size: 12.5px; color: var(--text-soft); }
       .obl { color: var(--danger); }
@@ -171,9 +175,20 @@ const MOTIVOS = [
 
         <label class="check"><input type="checkbox" [(ngModel)]="conEnvio" /> <span>Lo lleva un mensajero (crea el envío con su rótulo para Despachar)</span></label>
         @if (conEnvio) {
-          <div class="campo"><label for="dv-dom">Domicilio (lo paga el negocio)</label>
-            <input pesos id="dv-dom" class="num" [(ngModel)]="domicilio" placeholder="$ 0" />
-            <small class="suave">Se le descuenta al mensajero en su cuadre, como en cualquier pedido, y queda anotado en Gastos.</small></div>
+          <div class="campo"><label for="dv-dom">Domicilio</label>
+            <input pesos id="dv-dom" class="num" [(ngModel)]="domicilio" placeholder="$ 0" /></div>
+          @if (+(domicilio ?? 0) > 0) {
+            <div class="campo" role="radiogroup" aria-label="Quién paga el domicilio">
+              <span class="lbl">¿Quién paga el domicilio?</span>
+              <div class="quien">
+                <label class="check"><input type="radio" name="dv-paga" [value]="false" [(ngModel)]="pagaCliente" /> <span>El negocio</span></label>
+                <label class="check"><input type="radio" name="dv-paga" [value]="true" [(ngModel)]="pagaCliente" /> <span>El cliente</span></label>
+              </div>
+              <small class="suave">{{ pagaCliente
+                ? 'El mensajero se lo cobra al cliente' + (cobroExtra() ? ' junto con el deducible (' + pesos(cobroExtra() + +(domicilio ?? 0)) + ' en total)' : '') + '. No se anota en Gastos.'
+                : 'Se le descuenta al mensajero en su cuadre, como en cualquier pedido, y queda anotado en Gastos.' }}</small>
+            </div>
+          }
           <label class="check"><input type="checkbox" [(ngModel)]="conRotulo" /> <span>Imprimir el rótulo ahora</span></label>
         }
 
@@ -215,6 +230,8 @@ export class DevolucionComponent implements OnInit {
   /** Domicilio de ir donde el cliente: lo paga el negocio (va a Gastos) */
   domicilio: number | null = null;
   conRotulo = true;
+  /** El domicilio lo paga el cliente: el mensajero se lo cobra y no es gasto del negocio */
+  pagaCliente = false;
   /** Un mensajero va donde el cliente: se crea el envío (pasa por Despachar y por su cuadre) */
   conEnvio = true;
   descontarComision = true;
@@ -244,6 +261,10 @@ export class DevolucionComponent implements OnInit {
   comisionNueva = computed(() => (Number(this.nuevo()?.precio_venta ?? 0) - Number(this.nuevo()?.precio_base ?? 0)) * this.cantNuevo());
   ajusteComision = computed(() => this.comisionNueva() - this.comisionSel());
   abs = Math.abs;
+  /** Deducible que el mensajero cobra al entregar (cambio por otro de más valor, contra entrega) */
+  cobroExtra(): number {
+    return this.tipo() === 'cambio' && this.porOtro() && this.diferencia() > 0 && this.metodoDif === 'contra_entrega' ? this.diferencia() : 0;
+  }
   valorSel = computed(() => this.items().reduce((s, i) => s + (this.cant()[i.id] || 0) * Number(i.precio_venta), 0));
   comisionSel = computed(() => this.items().reduce((s, i) => s + (this.cant()[i.id] || 0) * (Number(i.precio_venta) - Number(i.precio_base)), 0));
 
@@ -319,7 +340,7 @@ export class DevolucionComponent implements OnInit {
         tipo: this.tipo(), pedido_id: this.pedido.id, cliente: this.pedido.cliente_nombre, cliente_telefono: this.pedido.cliente_telefono,
         direccion: this.pedido.direccion, barrio: this.pedido.barrio, fecha: new Date().toISOString(), items, nota: this.nota.trim() || null,
         garantia_estado: 'recibida', ...extra,
-      }, Number(this.domicilio) || 0, this.conRotulo);
+      }, Number(this.domicilio) || 0, this.conRotulo, undefined, this.pagaCliente);
       this.toast.ok(`Envío #${n} creado: escanéalo en Despachar para asignárselo al mensajero`);
     } catch (e) {
       this.toast.error('No se pudo crear el envío: ' + mensajeError(e));

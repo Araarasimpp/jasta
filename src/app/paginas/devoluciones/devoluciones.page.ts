@@ -3,7 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { addIcons } from 'ionicons';
 import { closeOutline, printOutline } from 'ionicons/icons';
-import { DevolucionParaRotulo, cobroDe, crearEnvioDevolucion, imprimirRotuloDevolucion } from '../../shared/rotulo/rotulo-devolucion';
+import { DevolucionParaRotulo, cobroDe, crearEnvioDevolucion, especialDe, especialDeEnvio, imprimirRotuloEnvio } from '../../shared/rotulo/rotulo-devolucion';
 import { GarantiasAlertaService } from '../../shared/garantias-alerta/garantias-alerta.service';
 import { SupabaseService } from '../../core/services/supabase.service';
 import { ToastService } from '../../shared/toast/toast.service';
@@ -398,18 +398,22 @@ export class DevolucionesPage {
   private async rotuloDe(id: number, envio: number | null, estadoEnvio: string | null, totalEnvio: number, domAntes: number, datos: DevolucionParaRotulo): Promise<void> {
     try {
       if (envio && estadoEnvio && !['entregado', 'cancelado'].includes(estadoEnvio)) {
-        await imprimirRotuloDevolucion(this.sb.client, { ...datos, numero: envio, diferencia: totalEnvio, diferencia_metodo: totalEnvio ? 'contra_entrega' : null });
+        // Con lo que quedó por cobrar en el envío (deducible y domicilio si lo paga el cliente)
+        const esp = especialDe(datos);
+        await imprimirRotuloEnvio(this.sb.client, datos, envio, totalEnvio > 0 ? { ...especialDeEnvio(datos.tipo, totalEnvio, esp), nota: esp.nota } : esp);
         return;
       }
       const r = prompt(
         (envio ? 'Se crea un envío nuevo para el mensajero (el anterior ya se entregó).' : 'Se crea el envío para el mensajero.') +
-          '\n¿Cuánto es el domicilio? Lo paga el negocio (escribe 0 si no hay).',
+          '\n¿Cuánto es el domicilio? Escribe 0 si no hay.',
         String(domAntes || 0)
       );
       if (r === null) return;
+      const dom = Number(r.replace(/\D/g, '')) || 0;
+      const pagaCliente = dom > 0 && confirm('¿El domicilio lo paga el cliente?\n\nAceptar: el mensajero se lo cobra al cliente y no se anota como gasto.\nCancelar: lo paga el negocio y queda en Gastos.');
       // El deducible se cobra una sola vez: en el primer envío
       const cobrar = envio ? 0 : cobroDe(datos);
-      const n = await crearEnvioDevolucion(this.sb.client, id, datos, Number(r.replace(/\D/g, '')) || 0, true, cobrar);
+      const n = await crearEnvioDevolucion(this.sb.client, id, datos, dom, true, cobrar, pagaCliente);
       this.toast.ok(`Envío #${n} creado: escanéalo en Despachar para asignárselo al mensajero`);
       await Promise.all([this.cargar(), this.cargarPendientes()]);
     } catch (e) {

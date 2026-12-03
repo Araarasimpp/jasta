@@ -85,6 +85,18 @@ export async function imprimirRotuloDevolucion(client: SupabaseClient, d: Devolu
   imprimirHtml(documentoRotulos([html], `${titulo} #${d.numero ?? d.pedido_id}`));
 }
 
+/** Imprime el rótulo de un envío con lo que el mensajero debe cobrar */
+export async function imprimirRotuloEnvio(client: SupabaseClient, d: DevolucionParaRotulo, numero: number, especial: RotuloEspecial): Promise<void> {
+  const negocio = await cargarDatosNegocio(client);
+  const html = rotuloHtml(
+    { numero, cliente_nombre: d.cliente, cliente_telefono: d.cliente_telefono, direccion: d.direccion ?? '', barrio: d.barrio,
+      observaciones: null, total: 0, created_at: d.fecha, productos: [], especial },
+    negocio
+  );
+  const titulo = { devolucion: 'Devolución', cambio: 'Cambio', garantia: 'Garantía' }[d.tipo];
+  imprimirHtml(documentoRotulos([html], `${titulo} #${numero}`));
+}
+
 /** El rótulo de un envío ya creado (pedido con "servicio"): lo que se guardó al crearlo */
 export function especialDeEnvio(servicio: string, total: number, detalle: { recoge?: string[]; entrega?: string[]; nota?: string | null } | null): RotuloEspecial {
   const tipo = (['cambio', 'garantia', 'devolucion'].includes(servicio) ? servicio : 'cambio') as RotuloEspecial['tipo'];
@@ -106,6 +118,7 @@ export function cobroDe(d: DevolucionParaRotulo): number {
 /**
  * Crea el envío (un pedido ya alistado que pasa por Despachar, Mis entregas y el cuadre del
  * mensajero) y, si se pide, imprime su rótulo con el número del envío en el QR.
+ * Si el domicilio lo paga el cliente, el mensajero se lo cobra junto con el deducible y no va a Gastos.
  */
 export async function crearEnvioDevolucion(
   client: SupabaseClient,
@@ -113,17 +126,25 @@ export async function crearEnvioDevolucion(
   d: DevolucionParaRotulo,
   domicilio: number,
   imprimir: boolean,
-  cobrar = cobroDe(d)
+  cobrar = cobroDe(d),
+  pagaCliente = false
 ): Promise<number> {
   const esp = especialDe(d);
+  const dom = Math.max(0, Math.round(domicilio) || 0);
+  if (pagaCliente && dom > 0) esp.nota = [esp.nota, 'El cliente paga el domicilio'].filter(Boolean).join(' · ');
   const { data, error } = await client.rpc('crear_envio_devolucion', {
     p_devolucion: devolucionId,
     p_domicilio: domicilio,
     p_cobrar: cobrar,
-    p_detalle: { tipo: d.tipo, recoge: esp.recoge, entrega: esp.entrega, nota: esp.nota },
+    p_detalle: { tipo: d.tipo, recoge: esp.recoge, entrega: esp.entrega, nota: esp.nota, paga_cliente: pagaCliente && dom > 0 },
   });
   if (error) throw error;
   const numero = Number(data);
-  if (imprimir) await imprimirRotuloDevolucion(client, { ...d, numero, ...(cobrar !== cobroDe(d) ? { diferencia: cobrar, diferencia_metodo: cobrar ? 'contra_entrega' : null } : {}) });
+  if (imprimir) {
+    // Lo que cobra el mensajero: el deducible y, si lo paga el cliente, el domicilio
+    const total = cobrar + (pagaCliente ? dom : 0);
+    const htmlEsp = especialDeEnvio(d.tipo, total, { recoge: esp.recoge, entrega: esp.entrega, nota: esp.nota });
+    await imprimirRotuloEnvio(client, d, numero, htmlEsp);
+  }
   return numero;
 }
