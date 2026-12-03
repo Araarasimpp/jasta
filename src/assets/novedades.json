@@ -1,18 +1,5 @@
 [
   {
-    "id": "2026-12-03-domicilio-cliente",
-    "fecha": "2026-12-03",
-    "hora": "17:15",
-    "titulo": "El cliente puede pagar el domicilio de un cambio",
-    "cuerpo": "Al registrar un cambio o una garantía con envío, ahora eliges quién paga el domicilio. Si lo paga el cliente, el mensajero se lo cobra (junto con el deducible si hay) y no se anota como gasto del negocio. El rótulo dice cuánto cobrar.",
-    "roles": [
-      "admin",
-      "alistador",
-      "venta_local",
-      "mensajero"
-    ]
-  },
-  {
     "id": "2026-11-26-tarjetas-compactas",
     "fecha": "2026-11-26",
     "hora": "11:50",
