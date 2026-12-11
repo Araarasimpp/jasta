@@ -1,0 +1,21 @@
+-- ============================================================================
+--  Que el mensajero no pueda saber cuántos pedidos hay
+--  YA APLICADO en Supabase (Jasta); se guarda aquí como registro.
+--  Todo se hizo con replace sobre la definición guardada de cada función.
+--
+--  1) ranking(p_desde, p_hasta, p_periodo): si quien llama es solo mensajero
+--     (mensajero y no admin, vendedora, cuadres ni alistador):
+--       - no recibe las filas de vendedoras,
+--       - de los otros mensajeros solo recibe nombre y puesto (cantidad, meta y avance en null),
+--       - no recibe a los otros mensajeros con 0 entregas.
+--     En yo se agregó: public.mi_usuario_id() as yo_id y
+--       (tiene_rol('mensajero') and not (tiene_rol('admin') or tiene_rol('vendedora') or tiene_rol('cuadres') or tiene_rol('alistador'))) as solo_mensajero
+--     y al final: where public.es_staff() and (not yo.solo_mensajero or (f.tipo = 'mensajero' and (f.n > 0 or f.id = yo.yo_id)))
+--
+--  2) barrios(): traía cuántos pedidos ha habido en cada barrio a todo el equipo.
+--     Ahora solo para administración: "and public.es_staff()" -> "and public.tiene_rol('admin')".
+--
+--  3) buscar_cliente, direcciones_cliente y pedidos_parecidos (buscar un cliente por teléfono):
+--     solo para quien crea pedidos: public.es_staff() ->
+--       (public.tiene_rol('admin') or public.tiene_rol('vendedora') or public.tiene_rol('venta_local'))
+-- ============================================================================

@@ -16,7 +16,8 @@ type Periodo = 'hoy' | 'semana' | 'mes';
 
 interface Fila {
   usuario_id: number; nombre: string; avatar_url: string | null; tipo: Tipo;
-  cantidad: number; ventas: number | null; meta: number | null; puesto: number; avance: number | null;
+  /** null: es de otro mensajero y quien mira es mensajero (solo ve su propia cantidad) */
+  cantidad: number | null; ventas: number | null; meta: number | null; puesto: number; avance: number | null;
 }
 
 /** Primer y último día del mes (YYYY-MM); el mes en curso llega hasta hoy */
@@ -150,10 +151,12 @@ function ultimosMeses(): { id: string; label: string }[] {
       </header>
 
       <div class="controles">
+        @if (!soloMensajero) {
         <div class="segmented" role="group" aria-label="Quiénes">
           <button [class.on]="tipo() === 'vendedora'" [attr.aria-pressed]="tipo() === 'vendedora'" (click)="cambiarTipo('vendedora')">Vendedoras</button>
           <button [class.on]="tipo() === 'mensajero'" [attr.aria-pressed]="tipo() === 'mensajero'" (click)="cambiarTipo('mensajero')">Mensajeros</button>
         </div>
+        }
         <div class="segmented" role="group" aria-label="Periodo">
           <button [class.on]="periodo() === 'hoy'" [attr.aria-pressed]="periodo() === 'hoy'" (click)="cambiarPeriodo('hoy')">Hoy</button>
           <button [class.on]="periodo() === 'semana'" [attr.aria-pressed]="periodo() === 'semana'" (click)="cambiarPeriodo('semana')">Semana</button>
@@ -249,7 +252,9 @@ export class RankingPage implements OnInit {
   private toast = inject(ToastService);
 
   meses = ultimosMeses();
-  tipo = signal<Tipo>(this.sb.tiene('mensajero') && !this.sb.tiene('admin', 'vendedora') ? 'mensajero' : 'vendedora');
+  /** El mensajero solo ve el ranking de mensajeros, con su propia cantidad (de los demás, el puesto) */
+  readonly soloMensajero = this.sb.tiene('mensajero') && !this.sb.tiene('admin', 'vendedora', 'cuadres', 'alistador');
+  tipo = signal<Tipo>(this.soloMensajero || (this.sb.tiene('mensajero') && !this.sb.tiene('admin', 'vendedora')) ? 'mensajero' : 'vendedora');
   periodo = signal<Periodo>('mes');
   mes = signal(this.meses[0].id);
   datos = signal<Fila[]>([]);
@@ -281,9 +286,9 @@ export class RankingPage implements OnInit {
   lista = computed(() => {
     const todos = this.datos().filter((f) => f.tipo === this.tipo()).sort((a, b) => a.puesto - b.puesto);
     // En meses pasados (o hoy/semana) solo los que tuvieron algo; en el mes en curso todos, para ver la meta
-    return this.conMeta() ? todos : todos.filter((f) => f.cantidad > 0);
+    return this.conMeta() ? todos : todos.filter((f) => f.cantidad == null || f.cantidad > 0);
   });
-  podio = computed(() => this.lista().slice(0, 3).filter((f) => f.cantidad > 0));
+  podio = computed(() => this.lista().slice(0, 3).filter((f) => f.cantidad == null || f.cantidad > 0));
   /** Orden visual del podio: 2.º, 1.º, 3.º */
   podioVisual = computed(() => {
     const p = this.podio().map((f, i) => ({ f, puesto: i + 1 }));
@@ -328,7 +333,7 @@ export class RankingPage implements OnInit {
     const { data, error } = await this.sb.client.rpc('ranking', { p_desde: r.desde, p_hasta: r.hasta, p_periodo: this.periodo() });
     this.cargando.set(false);
     if (error) return this.toast.error(mensajeError(error));
-    this.datos.set(((data ?? []) as Fila[]).map((f) => ({ ...f, cantidad: Number(f.cantidad) || 0, ventas: f.ventas == null ? null : Number(f.ventas) })));
+    this.datos.set(((data ?? []) as Fila[]).map((f) => ({ ...f, cantidad: f.cantidad == null ? null : Number(f.cantidad) || 0, ventas: f.ventas == null ? null : Number(f.ventas) })));
   }
 
   esYo(f: Fila): boolean {
@@ -336,6 +341,7 @@ export class RankingPage implements OnInit {
   }
 
   valor(f: Fila): string {
+    if (f.cantidad == null) return '';
     if (f.tipo === 'mensajero') return `${f.cantidad} ${f.cantidad === 1 ? 'entrega' : 'entregas'}`;
     return `${f.cantidad} ${f.cantidad === 1 ? 'venta' : 'ventas'}`;
   }
@@ -348,7 +354,7 @@ export class RankingPage implements OnInit {
   /** Avance hacia la meta de la semana o del mes en curso */
   avance(f: Fila): number | null {
     if (!this.conMeta() || !f.meta) return null;
-    return f.avance ?? Math.min(100, Math.round((f.cantidad / f.meta) * 100));
+    return f.avance ?? Math.min(100, Math.round(((f.cantidad ?? 0) / f.meta) * 100));
   }
 
   textoMeta(f: Fila): string {
