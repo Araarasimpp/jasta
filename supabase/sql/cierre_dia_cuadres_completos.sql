@@ -1,0 +1,26 @@
+-- ============================================================================
+--  Cierre del día: muestra los cuadres que faltan y no deja cerrar sin ellos
+--  YA APLICADO en Supabase (Jasta); se guarda aquí como registro.
+--
+--  Se agregó con replace sobre la definición guardada de cada función:
+--
+--  1) cierre_dia_datos(p_fecha) devuelve también 'sin_cuadre': por mensajero, los pedidos
+--     entregados ese día (fecha de entregado_at en Bogotá, igual que cuadres.fecha_entrega)
+--     que todavía no están en un cuadre, con lo que lleva en efectivo (efectivo − domicilios −
+--     propinas) y en transferencias:
+--       'sin_cuadre', (select coalesce(jsonb_agg(s order by s->>'mensajero'), '[]') from (
+--           select jsonb_build_object('mensajero_id', p.mensajero_id, 'mensajero', coalesce(u.nombre, 'Mensajero'),
+--             'pedidos', count(*), 'efectivo', sum(valor_efectivo) - sum(valor_domicilio) - sum(propina),
+--             'transferencia', sum(valor_transferencia)) s
+--           from public.pedidos p left join public.usuarios u on u.id = p.mensajero_id
+--           where p.estado = 'entregado' and p.cuadre_id is null and p.mensajero_id is not null
+--             and (p.entregado_at at time zone 'America/Bogota')::date = p_fecha
+--           group by p.mensajero_id, u.nombre) z),
+--
+--  2) cerrar_dia3(...) no deja cerrar el día si
+--     - algún mensajero entregó pedidos ese día y no ha cerrado su cuadre
+--       ("Falta que cierre su cuadre de ese día: …"), o
+--     - hay un cuadre de ese día en estado 'pendiente' (cerrado pero sin recibir)
+--       ("Falta recibir el cuadre de: … Confírmalo en Cuadres para poder cerrar el día.").
+--     Va justo antes de la comprobación de plata ya puesta en otro cierre.
+-- ============================================================================

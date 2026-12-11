@@ -30,6 +30,8 @@ interface Datos {
   dia: { pedidos: number; ventas: number; ganancia: number; comisiones: number; costo?: number };
   /** Pedidos de ese día que todavía no se entregan: no dejan cerrar */
   pendientes?: Pendiente[];
+  /** Mensajeros que entregaron ese día y todavía no cierran su cuadre: no dejan cerrar */
+  sin_cuadre?: SinCuadre[];
   /** Otro admin ya separó comisiones, ahorro y mercancía de ese día */
   separado_por?: string | null;
   gastos: number;
@@ -39,6 +41,7 @@ interface Datos {
   ahorro: { guardado: number; retirado: number; meta: number | null; retiros: Retiro[] };
   semana: { desde: string; hasta: string; a_pagar: number; atrasadas: number; separado: number };
 }
+interface SinCuadre { mensajero_id: number; mensajero: string; pedidos: number; efectivo: number; transferencia: number }
 interface Pendiente { id: number; estado: string; cliente: string; barrio: string | null; total: number; mensajero: string | null }
 interface Retiro { id: number; fecha: string; valor: number; motivo: string; admin_nombre: string }
 
@@ -228,6 +231,24 @@ const normal = (s: string | null | undefined) => (s ?? '').normalize('NFD').repl
             </section>
           }
 
+          @if (hayFaltantes()) {
+            <section class="alerta-pend" role="alert">
+              <div class="ap-cab"><ion-icon name="warning" aria-hidden="true"></ion-icon>
+                <div><strong>Faltan cuadres de mensajeros</strong>
+                  <small>No puedes cerrar el día hasta recibir el cuadre de todos los mensajeros que entregaron ese día.</small></div></div>
+              <ul>
+                @for (n of faltanCuadres().sinCerrar; track n) {
+                  <li><span><b>{{ n }}</b><small>Todavía no cierra su cuadre</small></span>
+                    <span class="ap-acc"><a class="b" routerLink="/app/cuadres">Ir a Cuadres</a></span></li>
+                }
+                @for (n of faltanCuadres().sinRecibir; track n) {
+                  <li><span><b>{{ n }}</b><small>Cerró su cuadre, falta recibirlo</small></span>
+                    <span class="ap-acc"><a class="b" routerLink="/app/cuadres">Recibir en Cuadres</a></span></li>
+                }
+              </ul>
+            </section>
+          }
+
           <section class="panel" aria-labelledby="t-plata">
             <div class="panel-head"><div>
               <h2 id="t-plata">¿Qué plata recibiste tú?</h2>
@@ -299,8 +320,8 @@ const normal = (s: string | null | undefined) => (s ?? '').normalize('NFD').repl
           <section class="panel">
             <label class="campo"><span>Nota (opcional)</span>
               <textarea class="inp" maxlength="500" [(ngModel)]="nota" placeholder="Ej: faltaron 5.000 de Andrés, me los da mañana"></textarea></label>
-            <button class="b b-pri b-grande" type="button" [disabled]="guardando() || !elegidas().size || !!datos.pendientes?.length" (click)="cerrar()">
-              {{ guardando() ? 'Cerrando…' : datos.pendientes?.length ? 'Gestiona los pedidos sin entregar' : elegidas().size ? 'Cerrar mi día' : 'Marca la plata que recibiste' }}</button>
+            <button class="b b-pri b-grande" type="button" [disabled]="guardando() || !elegidas().size || !!datos.pendientes?.length || hayFaltantes()" (click)="cerrar()">
+              {{ guardando() ? 'Cerrando…' : datos.pendientes?.length ? 'Gestiona los pedidos sin entregar' : hayFaltantes() ? 'Falta recibir cuadres de mensajeros' : elegidas().size ? 'Cerrar mi día' : 'Marca la plata que recibiste' }}</button>
           </section>
         }
 
@@ -430,8 +451,28 @@ export class CierreDiaPage {
       recibio: k.recibio ?? 'alguien', hora: k.hora, esMio: !!miNombre && normal(k.recibio) === miNombre,
       efectivo: +k.efectivo, transferencia: 0, comisiones: +k.comisiones, ganancia: +k.ganancia, costo: +k.costo, bloqueada: k.en_cierre,
     }));
-    return [...cu, ...ca].sort((a, b) => (a.hora ?? '').localeCompare(b.hora ?? ''));
+    // Los que todavía no cierran su cuadre también salen (con lo que llevan), pero no se pueden marcar
+    const sin: Fila[] = (d.sin_cuadre ?? []).map((m) => ({
+      clave: 's' + m.mensajero_id,
+      titulo: 'Cuadre de ' + m.mensajero,
+      detalle: `${m.pedidos} ${m.pedidos === 1 ? 'pedido entregado' : 'pedidos entregados'} sin cuadrar`,
+      falta: 'Todavía no cierra su cuadre',
+      recibio: '', hora: '', esMio: false,
+      efectivo: +m.efectivo, transferencia: +m.transferencia, comisiones: 0, ganancia: 0, costo: 0, bloqueada: null,
+    }));
+    return [...sin, ...[...cu, ...ca].sort((a, b) => (a.hora ?? '').localeCompare(b.hora ?? ''))];
   });
+
+  /** Cuadres de ese día que faltan: sin cerrar o sin recibir. Mientras haya, no se puede cerrar el día */
+  faltanCuadres = computed(() => {
+    const d = this.d();
+    if (!d) return { sinCerrar: [] as string[], sinRecibir: [] as string[] };
+    return {
+      sinCerrar: (d.sin_cuadre ?? []).map((m) => m.mensajero),
+      sinRecibir: [...new Set(d.cuadres.filter((c) => c.estado === 'pendiente').map((c) => c.mensajero ?? 'Mensajero'))],
+    };
+  });
+  hayFaltantes = computed(() => this.faltanCuadres().sinCerrar.length + this.faltanCuadres().sinRecibir.length > 0);
 
   suma = computed(() => {
     // La plata es la de lo que marcaste; comisiones, ganancia y mercancía son de todos los pedidos del día

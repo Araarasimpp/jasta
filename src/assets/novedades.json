@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-11-cierre-cuadres",
+    "fecha": "2026-12-11",
+    "hora": "10:50",
+    "titulo": "El cierre del día espera los cuadres de todos",
+    "cuerpo": "En Cierre del día ahora salen también los mensajeros que entregaron pedidos y todavía no cierran su cuadre, con lo que llevan. El día no se puede cerrar hasta que todos cierren su cuadre y alguien lo reciba en Cuadres.",
+    "roles": [
+      "admin"
+    ]
+  },
+  {
     "id": "2026-11-26-tarjetas-compactas",
     "fecha": "2026-11-26",
     "hora": "11:50",
