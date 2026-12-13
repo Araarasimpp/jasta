@@ -61,7 +61,7 @@ interface MiPedido {
   ganancia_vendedora: number;
 }
 
-type Atajo = 'hoy' | '7' | 'mes' | 'mes_pasado' | null;
+type Atajo = 'hoy' | 'semana' | 'mes' | 'mes_pasado' | null;
 type FiltroEstado = 'todos' | 'en_curso' | 'entregado' | 'cancelado';
 
 const EN_CURSO: EstadoPedido[] = ['por_alistar', 'alistado', 'despachado'];
@@ -361,7 +361,7 @@ export class MiPanelPage implements OnInit, OnDestroy {
   readonly hoyLargo = diaLargo(this.hoy);
   readonly atajos: { id: Exclude<Atajo, null>; label: string }[] = [
     { id: 'hoy', label: 'Hoy' },
-    { id: '7', label: '7 días' },
+    { id: 'semana', label: 'Esta semana' },
     { id: 'mes', label: 'Este mes' },
     { id: 'mes_pasado', label: 'Mes pasado' },
   ];
@@ -372,8 +372,8 @@ export class MiPanelPage implements OnInit, OnDestroy {
     { id: 'cancelado', label: 'Cancelados' },
   ];
 
-  atajo = signal<Atajo>('mes');
-  desde = this.hoy.slice(0, 8) + '01';
+  atajo = signal<Atajo>('semana');
+  desde = this.hoy;
   hasta = this.hoy;
   etiqueta = signal('');
 
@@ -432,7 +432,7 @@ export class MiPanelPage implements OnInit, OnDestroy {
         this.abierto.set(id);
       }
     });
-    this.usarAtajo('mes');
+    this.usarAtajo('semana');
     void this.cargarConvs();
     void this.sb.client.rpc('mi_racha').then(({ data }) => { if (data) this.racha.set(data as { dias: number; hoy: boolean }); });
     // Cambios en los pedidos (alistado, en ruta, entregado…) actualizan el panel
@@ -461,7 +461,8 @@ export class MiPanelPage implements OnInit, OnDestroy {
     const hoy = this.hoy;
     const inicioMes = hoy.slice(0, 8) + '01';
     if (a === 'hoy') [this.desde, this.hasta] = [hoy, hoy];
-    else if (a === '7') [this.desde, this.hasta] = [sumarDias(hoy, -6), hoy];
+    // La semana va de sábado a viernes (como las comisiones)
+    else if (a === 'semana') [this.desde, this.hasta] = [sumarDias(hoy, -((new Date(hoy + 'T12:00:00Z').getUTCDay() + 1) % 7)), hoy];
     else if (a === 'mes') [this.desde, this.hasta] = [inicioMes, hoy];
     else {
       const finPasado = sumarDias(inicioMes, -1);
