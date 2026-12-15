@@ -52,7 +52,7 @@ interface Resumen {
 /**
  * Panel del recolector: recibe bases de dinero durante el día (las manda el
  * admin y él las acepta, o las agrega él mismo diciendo de dónde vienen) y
- * registra cada compra con su valor, proveedor, producto y foto de la factura.
+ * registra cada compra con su valor, proveedor, producto y, si hay, foto de la factura.
  * Cuadre = bases − compras (lo que debe tener en la mano).
  */
 interface ProdCosto { id: number; nombre: string; sku: string | null; imagen_url: string | null; costo: number | null }
@@ -435,7 +435,7 @@ const normalP = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, ''
             <div class="campo"><label for="cd">¿Qué compraste?</label><input id="cd" class="inp" maxlength="200" [(ngModel)]="compraProducto" placeholder="Ej: bolsas, cinta" /></div>
           }
           <div class="campo"><label for="cp">Proveedor</label><input id="cp" class="inp" maxlength="120" [(ngModel)]="compraProveedor" placeholder="Ej: Distribuidora El Centro" /></div>
-          <app-comprobantes-input titulo="Foto de la factura" pista="Foto de la factura o el recibo donde se vea el valor." [rutas]="compraFacturas()"
+          <app-comprobantes-input [obligatorio]="false" titulo="Foto de la factura (opcional)" pista="Si hay factura o recibo, tómale foto donde se vea el valor." [rutas]="compraFacturas()"
             (cambio)="compraFacturas.set($event); errorForm.set('')"></app-comprobantes-input>
           @if (errorForm()) { <p class="error" role="alert">{{ errorForm() }}</p> }
         </div>
@@ -717,7 +717,6 @@ export class RecolectorPage implements OnInit, OnDestroy {
     if (valor <= 0) return this.errorForm.set('Escribe el valor de la compra.');
     if (!this.compraProveedor.trim()) return this.errorForm.set('Escribe el proveedor.');
     if (!this.compraProducto.trim()) return this.errorForm.set('Escribe qué compraste.');
-    if (!this.compraFacturas().length) return this.errorForm.set('Sube la foto de la factura.');
     this.ocupado.set(true);
     const { error } = await this.sb.client.rpc('recoleccion_registrar_compra', {
       p_valor: valor, p_proveedor: this.compraProveedor.trim(), p_producto: this.compraProducto.trim(), p_facturas: this.compraFacturas(),
@@ -737,7 +736,6 @@ export class RecolectorPage implements OnInit, OnDestroy {
     if (cant <= 0) return this.errorForm.set('Escribe cuántos compraste.');
     if (costo <= 0) return this.errorForm.set('Escribe cuánto te costó cada uno.');
     if (!this.compraProveedor.trim()) return this.errorForm.set('Escribe el proveedor.');
-    if (!this.compraFacturas().length) return this.errorForm.set('Sube la foto de la factura.');
     this.ocupado.set(true);
     const { error } = await this.sb.client.rpc('recoleccion_registrar_compra', {
       p_valor: cant * costo, p_proveedor: this.compraProveedor.trim(), p_producto: `${cant} × ${p.nombre}`, p_facturas: this.compraFacturas(),
