@@ -136,12 +136,12 @@ export class SupabaseService {
    * tanto. Por eso `alVolver` (traer de nuevo los datos) se llama:
    *  · al volver a la app o recuperar internet (y se reconecta el socket si quedó caído),
    *  · cuando el canal se vuelve a unir después de una caída,
-   *  · cada 3 minutos mientras la app está a la vista, como respaldo.
+   *  · cada 3 minutos (o lo que diga `respaldoMs`) mientras la app está a la vista, como respaldo.
    * Con `privado` el canal usa siempre el mismo nombre (sin sufijo) y pide permiso a la base de datos.
    * Si el canal falla (error o tiempo agotado) se arma de nuevo, esperando cada vez más.
    * Devuelve la función para cerrarlo.
    */
-  enVivo(nombre: string, armar: (canal: RealtimeChannel) => RealtimeChannel, alVolver: () => void, privado = false): () => void {
+  enVivo(nombre: string, armar: (canal: RealtimeChannel) => RealtimeChannel, alVolver: () => void, privado = false, respaldoMs = 180000): () => void {
     let canal: RealtimeChannel | null = null;
     let cerrado = false;
     let unidoAntes = false;
@@ -189,7 +189,7 @@ export class SupabaseService {
     };
     const respaldo = setInterval(() => {
       if (document.visibilityState === 'visible') avisar();
-    }, 180000);
+    }, respaldoMs);
     document.addEventListener('visibilitychange', despertar);
     window.addEventListener('online', despertar);
     abrir();

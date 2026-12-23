@@ -83,6 +83,10 @@ export class NotificacionesService {
 
   private cerrarCanal: (() => void) | null = null;
   private usuarioId: number | null = null;
+  /** Última vez que se trajo la lista completa (para no repetirla a cada rato) */
+  private ultimaCarga = 0;
+  /** Avisos de mensaje cuyo chat ya se marcó como entregado en esta sesión (no se vuelven a mandar) */
+  private entregadosEnviados = new Set<string>();
 
   constructor() {
     if (typeof window === 'undefined') return;
@@ -144,17 +148,15 @@ export class NotificacionesService {
     this.detener();
     this.usuarioId = usuario.id;
 
-    await this.recargar();
-    // Al volver a la app (o reconectarse) se trae lo que llegó mientras tanto
+    await this.recargar(true);
+    // Los avisos nuevos llegan por un canal privado de la persona (la base de datos los manda al crearlos).
+    // Al volver a la app (o reconectarse) se trae lo que llegó mientras tanto; el respaldo es cada 10 min.
     this.cerrarCanal = this.sb.enVivo(
       `avisos-${usuario.id}`,
-      (c) =>
-        c.on(
-          'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'notificaciones', filter: `usuario_id=eq.${usuario.id}` },
-          (payload) => this.recibir(payload.new as Aviso)
-        ),
-      () => void this.recargar()
+      (c) => c.on('broadcast', { event: 'aviso' }, (m) => this.recibir(m['payload'] as Aviso)),
+      () => void this.recargar(),
+      true,
+      10 * 60 * 1000
     );
 
     // Si en este dispositivo ya se dio permiso, se renueva la suscripción en
@@ -164,7 +166,10 @@ export class NotificacionesService {
     }
   }
 
-  private async recargar(): Promise<void> {
+  private async recargar(forzar = false): Promise<void> {
+    // Volver a la app varias veces seguidas no repite la consulta (máximo una por minuto)
+    if (!forzar && Date.now() - this.ultimaCarga < 60_000) return;
+    this.ultimaCarga = Date.now();
     const { data } = await this.sb.client
       .from('notificaciones')
       .select('id, tipo, titulo, cuerpo, url, pedido_id, leida, created_at')
@@ -172,7 +177,9 @@ export class NotificacionesService {
       .limit(60);
     if (!data) return;
     this.avisos.set(data as Aviso[]);
-    this.marcarEntregados(this.avisos().filter((a) => !a.leida && a.tipo === 'mensaje' && a.pedido_id).map((a) => a.pedido_id!));
+    const nuevos = this.avisos().filter((a) => !a.leida && a.tipo === 'mensaje' && a.pedido_id && !this.entregadosEnviados.has(a.id));
+    nuevos.forEach((a) => this.entregadosEnviados.add(a.id));
+    this.marcarEntregados(nuevos.map((a) => a.pedido_id!));
   }
 
   /** Los mensajes de estos chats ya le llegaron a la persona (doble chulo gris para quien los mandó) */
@@ -186,6 +193,8 @@ export class NotificacionesService {
     this.cerrarCanal?.();
     this.cerrarCanal = null;
     this.usuarioId = null;
+    this.ultimaCarga = 0;
+    this.entregadosEnviados.clear();
     this.avisos.set([]);
     this.abierto.set(false);
   }
@@ -203,7 +212,10 @@ export class NotificacionesService {
 
   private recibir(aviso: Aviso): void {
     this.avisos.update((lista) => [aviso, ...lista.filter((a) => a.id !== aviso.id)].slice(0, 80));
-    if (aviso.tipo === 'mensaje' && aviso.pedido_id) this.marcarEntregados([aviso.pedido_id]);
+    if (aviso.tipo === 'mensaje' && aviso.pedido_id) {
+      this.entregadosEnviados.add(aviso.id);
+      this.marcarEntregados([aviso.pedido_id]);
+    }
     this.sonar();
     this.avisoDelSistema(aviso);
   }

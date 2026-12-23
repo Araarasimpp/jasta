@@ -171,9 +171,14 @@ export class PresenciaService {
     else await this.canal.track({ estado: e });
   }
 
-  private marcarVisto(ya = false): void {
+  /**
+   * Guarda "visto por última vez" (para mostrarlo cuando la persona está desconectada).
+   * Activo/ausente va por el canal en vivo, así que basta con guardarlo cada 10 minutos
+   * y al salir de la app (si no se guardó en los últimos 3).
+   */
+  private marcarVisto(alSalir = false): void {
     if (!this.yo || this.preferencia() === 'invisible') return;
-    if (!ya && Date.now() - this.ultimaMarca < 120000) return;
+    if (Date.now() - this.ultimaMarca < (alSalir ? 180_000 : 600_000)) return;
     this.ultimaMarca = Date.now();
     void this.sb.client.rpc('marcar_conexion').then();
   }

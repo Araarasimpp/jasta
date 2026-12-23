@@ -105,3 +105,31 @@ begin
   if strpos(d, a2) = 0 then raise exception 'ancla operacion'; end if;
   execute replace(d, a2, 'select ' || nov || ' estado, count(*) n from public.pedidos where canal <> ''local'' and estado in (''por_alistar'', ''alistado'', ''despachado'') group by 1');
 end $$;
+
+-- 8) Campanita: cada aviso nuevo le llega a su dueño por su canal privado 'avisos-<usuario_id>'
+--    (Broadcast), en vez de postgres_changes sobre notificaciones.
+create or replace function privado.enviar_aviso_en_vivo() returns trigger
+language plpgsql security definer set search_path to '' as $$
+begin
+  -- El aviso le llega a su dueño por su canal privado ('avisos-<usuario_id>')
+  begin
+    perform realtime.send(
+      jsonb_build_object('id', new.id, 'tipo', new.tipo, 'titulo', new.titulo, 'cuerpo', new.cuerpo, 'url', new.url,
+                         'pedido_id', new.pedido_id, 'leida', new.leida, 'created_at', new.created_at),
+      'aviso', 'avisos-' || new.usuario_id, true);
+  exception when others then null;
+  end;
+  return null;
+end $$;
+revoke execute on function privado.enviar_aviso_en_vivo() from public, anon, authenticated;
+
+create or replace trigger notificaciones_aviso_en_vivo
+after insert on public.notificaciones
+for each row execute function privado.enviar_aviso_en_vivo();
+
+do $$ begin
+  if not exists (select 1 from pg_policy where polrelid = 'realtime.messages'::regclass and polname = 'cada quien escucha sus avisos') then
+    create policy "cada quien escucha sus avisos" on realtime.messages for select to authenticated
+      using (realtime.topic() = 'avisos-' || (select public.mi_usuario_id())::text);
+  end if;
+end $$;
