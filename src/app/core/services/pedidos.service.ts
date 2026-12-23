@@ -419,7 +419,34 @@ export class PedidosService {
    * Avisa cuando cambia cualquier pedido (para refrescar listas). También avisa al volver
    * a la app o al reconectarse, para traer lo que llegó mientras la conexión estaba caída.
    */
+  /**
+   * Avisa cuando cambian los pedidos. Para no cansar la base de datos: si llegan muchos cambios
+   * seguidos se recarga una sola vez cada 4 s, y con la app en segundo plano no se recarga nada
+   * (al volver a la app se recarga una vez).
+   */
   escuchar(cb: () => void): () => void {
-    return this.sb.enVivo('pedidos', (c) => c.on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, () => cb()), cb);
+    let ultimo = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const correr = () => {
+      timer = undefined;
+      if (document.visibilityState !== 'visible') return;
+      ultimo = Date.now();
+      cb();
+    };
+    const cambio = () => {
+      if (timer || document.visibilityState !== 'visible') return;
+      timer = setTimeout(correr, Math.max(300, 4000 - (Date.now() - ultimo)));
+    };
+    const alVolver = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      ultimo = Date.now();
+      cb();
+    };
+    const cerrar = this.sb.enVivo('pedidos', (c) => c.on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, cambio), alVolver);
+    return () => {
+      clearTimeout(timer);
+      cerrar();
+    };
   }
 }

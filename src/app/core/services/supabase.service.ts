@@ -184,7 +184,7 @@ export class SupabaseService {
     };
     const respaldo = setInterval(() => {
       if (document.visibilityState === 'visible') avisar();
-    }, 60000);
+    }, 180000);
     document.addEventListener('visibilitychange', despertar);
     window.addEventListener('online', despertar);
     abrir();

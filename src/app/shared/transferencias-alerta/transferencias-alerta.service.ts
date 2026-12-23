@@ -24,7 +24,7 @@ export class TransferenciasAlertaService {
         return;
       }
       void this.refrescar();
-      this.timer = setInterval(() => void this.refrescar(), 60_000);
+      this.timer = setInterval(() => { if (document.visibilityState === 'visible') void this.refrescar(); }, 60_000);
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible' && this.sb.roles().includes('admin')) void this.refrescar();
