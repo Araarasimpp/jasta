@@ -133,3 +133,4 @@ do $$ begin
       using (realtime.topic() = 'avisos-' || (select public.mi_usuario_id())::text);
   end if;
 end $$;
+alter publication supabase_realtime drop table public.notificaciones;
