@@ -121,7 +121,10 @@ export class PedidosService {
     return [...new Set(((r ?? []) as { pedido_id: number }[]).map((x) => x.pedido_id))];
   }
 
-  /** Cuántos pedidos hay en cada estado, con los mismos filtros de la lista (una sola consulta) */
+  /**
+   * Cuántos pedidos hay en cada estado, con los mismos filtros de la lista (una sola consulta).
+   * Los alistados que volvieron con novedad vienen aparte en `novedad` (no se cuentan en `alistado`).
+   */
   async conteoPorEstado(
     f: Pick<FiltroPedidos, 'desde' | 'hasta' | 'canal' | 'rotulo' | 'mensajeroId' | 'texto' | 'idsProducto'> = {}
   ): Promise<Record<string, number>> {
@@ -138,7 +141,7 @@ export class PedidosService {
       })
     ) as Record<string, number> | null;
     const out: Record<string, number> = {};
-    for (const e of ['por_alistar', 'alistado', 'despachado', 'entregado', 'cancelado'] as EstadoPedido[]) out[e] = Number(r?.[e] ?? 0);
+    for (const e of ['por_alistar', 'novedad', 'alistado', 'despachado', 'entregado', 'cancelado']) out[e] = Number(r?.[e] ?? 0);
     return out;
   }
 

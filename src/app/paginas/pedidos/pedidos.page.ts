@@ -24,7 +24,8 @@ import { sumarDias } from '../../shared/rango/rango.component';
 import { fotoDeItem, nombreConVariante, variante } from '../../shared/variante';
 import { FotoCatalogo, ProductoDetalleComponent, galeriaProducto } from '../catalogo/producto-detalle.component';
 
-type Filtro = EstadoPedido | 'todos';
+/** 'novedad': los alistados que el mensajero devolvió con una novedad (pestaña aparte) */
+type Filtro = EstadoPedido | 'novedad' | 'todos';
 
 interface Grupo {
   /** Clave única del grupo (los alistados se parten en "Con novedad" y "Alistados") */
@@ -81,6 +82,7 @@ export class PedidosPage implements OnInit, OnDestroy {
   readonly filtros: { id: Filtro; label: string }[] = [
     { id: 'por_alistar', label: 'Pendientes' },
     { id: 'alistado', label: 'Alistados' },
+    { id: 'novedad', label: 'Con novedad' },
     { id: 'despachado', label: 'En ruta' },
     { id: 'entregado', label: 'Entregados' },
     { id: 'cancelado', label: 'Cancelados' },
@@ -150,14 +152,15 @@ export class PedidosPage implements OnInit, OnDestroy {
         subtotal: lista.reduce((s, p) => s + Number(p.total || 0), 0),
         completo: lista.length >= tot,
       });
-      // Los alistados que volvieron con novedad van aparte (arriba), para atenderlos primero
+      // Los alistados que volvieron con novedad tienen su propia pestaña (y grupo en "Todos")
       if (estado === 'alistado') {
+        const f = this.filtro();
         const conNovedad = pedidos.filter((p) => this.volvioConNovedad(p));
         const resto = pedidos.filter((p) => !this.volvioConNovedad(p));
         return [
-          grupo('novedad', 'Con novedad', conNovedad, conNovedad.length, true),
-          grupo(estado, ETIQUETA_GRUPO[estado], resto, Math.max(total - conNovedad.length, resto.length)),
-        ];
+          f !== 'alistado' ? grupo('novedad', 'Con novedad', conNovedad, Math.max(conteos['novedad'] ?? 0, conNovedad.length), true) : null,
+          f !== 'novedad' ? grupo(estado, ETIQUETA_GRUPO[estado], resto, Math.max(total, resto.length)) : null,
+        ].filter((g): g is Grupo => !!g);
       }
       return [grupo(estado, ETIQUETA_GRUPO[estado], pedidos, total)];
     }).flat().filter((g) => g.pedidos.length);
@@ -190,6 +193,7 @@ export class PedidosPage implements OnInit, OnDestroy {
     const f = this.filtro();
     if (f === 'por_alistar') return 'No hay pedidos por alistar';
     if (f === 'alistado') return 'No hay pedidos alistados';
+    if (f === 'novedad') return 'No hay pedidos con novedad';
     if (f === 'despachado') return 'No hay pedidos en ruta';
     return 'Todavía no hay pedidos';
   });
@@ -286,8 +290,10 @@ export class PedidosPage implements OnInit, OnDestroy {
         mensajeroId: this.filtroMensajero,
         conItems: true,
       };
-      const activos = f === 'todos' ? ACTIVOS : ACTIVOS.filter((e) => e === f);
-      const cerrados = f === 'todos' ? CERRADOS : CERRADOS.filter((e) => e === f);
+      // "Con novedad" son alistados: se traen los alistados y se separan al mostrarlos
+      const est = f === 'novedad' ? 'alistado' : f;
+      const activos = est === 'todos' ? ACTIVOS : ACTIVOS.filter((e) => e === est);
+      const cerrados = est === 'todos' ? CERRADOS : CERRADOS.filter((e) => e === est);
       const [a, c, conteos, orden, ruta] = await Promise.all([
         activos.length ? this.ps.listar({ ...base, estados: activos, estado: activos.length === 1 ? activos[0] : null, pagina: 0, porPagina: 1000 }) : null,
         cerrados.length ? this.ps.listar({ ...base, estados: cerrados, pagina: this.pagina(), porPagina: this.porPagina }) : null,

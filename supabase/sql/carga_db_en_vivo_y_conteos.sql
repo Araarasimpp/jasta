@@ -75,3 +75,17 @@ select cron.schedule('limpiar-historial-cron', '37 8 * * *', $$delete from cron.
 --    se sacan de la publicación de Realtime para que no revise cada cambio para cada conectado.
 alter publication supabase_realtime drop table public.pedidos;
 alter publication supabase_realtime drop table public.usuarios;
+
+-- 6) conteo_pedidos: los alistados que el mensajero devolvió con novedad (novedad después de
+--    alistarlo) se cuentan aparte como 'novedad' (pestaña "Con novedad" en Pedidos).
+do $$
+declare d text; a text := 'select p.estado::text estado, count(*) n';
+begin
+  d := replace(pg_get_functiondef('public.conteo_pedidos(timestamptz,timestamptz,text,bigint,text,text,bigint[])'::regprocedure), chr(13), '');
+  if strpos(d, a) = 0 then raise exception 'ancla no encontrada'; end if;
+  d := replace(d, a, 'select case when p.estado = ''alistado'' and p.novedad_at is not null and (p.alistado_at is null or p.novedad_at > p.alistado_at)
+             then ''novedad'' else p.estado::text end estado, count(*) n');
+  d := replace(d, 'group by p.estado', 'group by 1');
+  d := replace(d, '-- Cuántos pedidos hay en cada estado', '-- Cuántos pedidos hay en cada estado (los alistados devueltos con novedad cuentan aparte, como ''novedad'')');
+  execute d;
+end $$;

@@ -227,6 +227,12 @@
   font-weight: 500;
 }
 
+// "Con novedad" con pedidos: el número va en rojo para que se vea que hay que atenderlos
+.tab.tab-novedad .count {
+  color: var(--danger);
+  font-weight: 700;
+}
+
 .tab.active .count {
   color: var(--accent);
   font-weight: 600;

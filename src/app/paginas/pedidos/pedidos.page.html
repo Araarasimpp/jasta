@@ -20,7 +20,7 @@
     <nav class="tabs" #tabs aria-label="Filtrar por estado">
       <span class="tab-linea" aria-hidden="true" [style.left.px]="linea().x" [style.width.px]="linea().w"></span>
       @for (f of filtros; track f.id) {
-        <button class="tab" [attr.data-tab]="f.id" [class.active]="filtro() === f.id" [attr.aria-pressed]="filtro() === f.id" (click)="cambiarFiltro(f.id)">
+        <button class="tab" [attr.data-tab]="f.id" [class.tab-novedad]="f.id === 'novedad' && (conteos()['novedad'] || 0) > 0" [class.active]="filtro() === f.id" [attr.aria-pressed]="filtro() === f.id" (click)="cambiarFiltro(f.id)">
           {{ f.label }}
           <span class="num count">{{ conteos()[f.id] || 0 }}</span>
         </button>
