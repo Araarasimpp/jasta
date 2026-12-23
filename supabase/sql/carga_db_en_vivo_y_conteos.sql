@@ -1,0 +1,58 @@
+-- YA APLICADO en Jasta (ktksdoedeazkvohewqzx).
+-- Bajar la carga de la base de datos (se estaba gastando el cupo de disco):
+--  1) Los cambios de pedidos se avisan con un mensaje corto (Realtime Broadcast, canal privado
+--     'pedidos-cambios'), uno por transacción, en vez de que Realtime revise cada cambio de la
+--     tabla para cada persona conectada (postgres_changes).
+--  2) Los 5 conteos por estado de la página Pedidos se hacen en una sola consulta.
+
+create or replace function privado.avisar_cambio_pedidos() returns trigger
+language plpgsql security definer set search_path to '' as $$
+begin
+  -- Un solo aviso por transacción, sin datos: los clientes solo recargan
+  if coalesce(current_setting('jasta.ping_pedidos', true), '') <> txid_current()::text then
+    perform set_config('jasta.ping_pedidos', txid_current()::text, true);
+    begin
+      perform realtime.send('{}'::jsonb, 'cambio', 'pedidos-cambios', true);
+    exception when others then null;
+    end;
+  end if;
+  return null;
+end $$;
+revoke execute on function privado.avisar_cambio_pedidos() from public, anon, authenticated;
+
+create or replace trigger pedidos_aviso_en_vivo
+after insert or update or delete on public.pedidos
+for each row execute function privado.avisar_cambio_pedidos();
+
+do $$ begin
+  if not exists (select 1 from pg_policy where polrelid = 'realtime.messages'::regclass and polname = 'staff escucha pedidos') then
+    create policy "staff escucha pedidos" on realtime.messages for select to authenticated
+      using (realtime.topic() = 'pedidos-cambios' and (select public.es_staff()));
+  end if;
+end $$;
+
+create or replace function public.conteo_pedidos(
+  p_desde timestamptz default null, p_hasta timestamptz default null, p_canal text default null,
+  p_mensajero bigint default null, p_rotulo text default null, p_texto text default null, p_ids bigint[] default null)
+returns jsonb language sql stable security invoker set search_path to '' as $$
+  -- Cuántos pedidos hay en cada estado (una sola pasada; respeta lo que cada quien puede ver)
+  select coalesce(jsonb_object_agg(estado, n), '{}'::jsonb) from (
+    select p.estado::text estado, count(*) n
+    from public.pedidos p
+    where (p_desde is null or p.created_at >= p_desde)
+      and (p_hasta is null or p.created_at <= p_hasta)
+      and (p_canal is null or p.canal = p_canal)
+      and (p_mensajero is null or p.mensajero_id = p_mensajero)
+      and (p_rotulo is distinct from 'pendiente' or p.rotulo_impreso_at is null)
+      and (p_rotulo is distinct from 'impreso' or p.rotulo_impreso_at is not null)
+      and (coalesce(p_texto, '') = '' or (
+        case when p_texto ~ '^\d+$'
+          then p.id::text = p_texto or p.cliente_telefono ilike '%' || p_texto || '%'
+          else p.cliente_nombre ilike '%' || p_texto || '%' or p.barrio ilike '%' || p_texto || '%' or p.direccion ilike '%' || p_texto || '%'
+        end
+        or p.id = any(coalesce(p_ids, '{}'))))
+    group by p.estado
+  ) t
+$$;
+revoke execute on function public.conteo_pedidos(timestamptz,timestamptz,text,bigint,text,text,bigint[]) from public, anon;
+grant execute on function public.conteo_pedidos(timestamptz,timestamptz,text,bigint,text,text,bigint[]) to authenticated;

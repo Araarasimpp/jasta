@@ -121,16 +121,24 @@ export class PedidosService {
     return [...new Set(((r ?? []) as { pedido_id: number }[]).map((x) => x.pedido_id))];
   }
 
-  /** Cuántos pedidos hay en cada estado, con los mismos filtros de la lista */
+  /** Cuántos pedidos hay en cada estado, con los mismos filtros de la lista (una sola consulta) */
   async conteoPorEstado(
-    f: Pick<FiltroPedidos, 'desde' | 'hasta' | 'canal' | 'rotulo' | 'mensajeroId' | 'texto'> = {}
+    f: Pick<FiltroPedidos, 'desde' | 'hasta' | 'canal' | 'rotulo' | 'mensajeroId' | 'texto' | 'idsProducto'> = {}
   ): Promise<Record<string, number>> {
-    const estados: EstadoPedido[] = ['por_alistar', 'alistado', 'despachado', 'entregado', 'cancelado'];
-    const res = await Promise.all(
-      estados.map((e) => this.filtrosComunes(this.db.from('pedidos').select('id', { count: 'exact', head: true }).eq('estado', e), f))
-    );
+    const t = (f.texto ?? '').trim().replace(/^#/, '').replace(/[,()%]/g, ' ').trim();
+    const r = this.check(
+      await this.db.rpc('conteo_pedidos', {
+        p_desde: f.desde || null,
+        p_hasta: f.hasta || null,
+        p_canal: f.canal || null,
+        p_mensajero: f.mensajeroId || null,
+        p_rotulo: f.rotulo || null,
+        p_texto: t || null,
+        p_ids: t && f.idsProducto?.length ? f.idsProducto : null,
+      })
+    ) as Record<string, number> | null;
     const out: Record<string, number> = {};
-    estados.forEach((e, i) => (out[e] = res[i].count ?? 0));
+    for (const e of ['por_alistar', 'alistado', 'despachado', 'entregado', 'cancelado'] as EstadoPedido[]) out[e] = Number(r?.[e] ?? 0);
     return out;
   }
 
@@ -419,10 +427,15 @@ export class PedidosService {
    * Avisa cuando cambia cualquier pedido (para refrescar listas). También avisa al volver
    * a la app o al reconectarse, para traer lo que llegó mientras la conexión estaba caída.
    */
+  /** Quienes están pendientes de los cambios de pedidos (comparten un solo canal) */
+  private oyentes = new Set<{ cambio: () => void; alVolver: () => void }>();
+  private cerrarCanal?: () => void;
+
   /**
-   * Avisa cuando cambian los pedidos. Para no cansar la base de datos: si llegan muchos cambios
-   * seguidos se recarga una sola vez cada 4 s, y con la app en segundo plano no se recarga nada
-   * (al volver a la app se recarga una vez).
+   * Avisa cuando cambian los pedidos. La base de datos manda un aviso corto ("algo cambió") por
+   * un solo canal compartido, en vez de revisar cada cambio para cada persona conectada.
+   * Para no cansar la base de datos: si llegan muchos cambios seguidos se recarga una sola vez
+   * cada 4 s, y con la app en segundo plano no se recarga nada (al volver se recarga una vez).
    */
   escuchar(cb: () => void): () => void {
     let ultimo = 0;
@@ -433,20 +446,33 @@ export class PedidosService {
       ultimo = Date.now();
       cb();
     };
-    const cambio = () => {
-      if (timer || document.visibilityState !== 'visible') return;
-      timer = setTimeout(correr, Math.max(300, 4000 - (Date.now() - ultimo)));
+    const oyente = {
+      cambio: () => {
+        if (timer || document.visibilityState !== 'visible') return;
+        timer = setTimeout(correr, Math.max(300, 4000 - (Date.now() - ultimo)));
+      },
+      alVolver: () => {
+        clearTimeout(timer);
+        timer = undefined;
+        ultimo = Date.now();
+        cb();
+      },
     };
-    const alVolver = () => {
-      clearTimeout(timer);
-      timer = undefined;
-      ultimo = Date.now();
-      cb();
-    };
-    const cerrar = this.sb.enVivo('pedidos', (c) => c.on('postgres_changes', { event: '*', schema: 'public', table: 'pedidos' }, cambio), alVolver);
+    this.oyentes.add(oyente);
+    this.cerrarCanal ??= this.sb.enVivo(
+      'pedidos-cambios',
+      (c) => c.on('broadcast', { event: 'cambio' }, () => this.oyentes.forEach((o) => o.cambio())),
+      () => this.oyentes.forEach((o) => o.alVolver()),
+      true
+    );
     return () => {
       clearTimeout(timer);
-      cerrar();
+      this.oyentes.delete(oyente);
+      if (!this.oyentes.size) {
+        this.cerrarCanal?.();
+        this.cerrarCanal = undefined;
+      }
     };
   }
+
 }
