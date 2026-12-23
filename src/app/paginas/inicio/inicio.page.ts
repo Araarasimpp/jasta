@@ -44,7 +44,7 @@ interface Barra {
 }
 
 interface Tarea {
-  tipo: 'cuadre' | 'alistar' | 'despachar' | 'negativo' | 'bajo';
+  tipo: 'cuadre' | 'alistar' | 'despachar' | 'novedad' | 'negativo' | 'bajo';
   titulo: string;
   detalle: string;
   monto: number | null;
@@ -167,7 +167,7 @@ function finMes(): string {
       .punto.cuadre { background: var(--efectivo); }
       .punto.alistar { background: var(--st-pendiente); }
       .punto.despachar { background: var(--st-alistado); }
-      .punto.negativo { background: var(--danger); }
+      .punto.negativo, .punto.novedad { background: var(--danger); }
       .punto.bajo { background: var(--oro); }
       .tarea-texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
       .tarea-titulo { font-size: 14px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -305,6 +305,9 @@ function finMes(): string {
         <div class="renglones en-curso">
           <a routerLink="/app/pedidos" [queryParams]="{ estado: 'por_alistar' }"><span><span class="estado por_alistar">Por alistar</span></span><span class="num">{{ r()?.por_estado?.['por_alistar'] ?? 0 }}</span></a>
           <a routerLink="/app/pedidos" [queryParams]="{ estado: 'alistado' }"><span><span class="estado alistado">Alistados sin despachar</span></span><span class="num">{{ r()?.por_estado?.['alistado'] ?? 0 }}</span></a>
+          @if (r()?.por_estado?.['novedad']) {
+            <a routerLink="/app/pedidos" [queryParams]="{ estado: 'novedad' }"><span><span class="estado novedad">Con novedad</span></span><span class="num">{{ r()?.por_estado?.['novedad'] ?? 0 }}</span></a>
+          }
           <a routerLink="/app/pedidos" [queryParams]="{ estado: 'despachado' }"><span><span class="estado despachado">En ruta</span></span><span class="num">{{ r()?.por_estado?.['despachado'] ?? 0 }}</span></a>
         </div>
       </section>
@@ -451,7 +454,7 @@ export class InicioPage implements OnInit, OnDestroy {
     const e = r?.por_estado ?? {};
     return [
       { etiqueta: 'Entregados', valor: Number(r?.entregados ?? 0), color: 'var(--st-entregado)' },
-      { etiqueta: 'En curso', valor: Number(e['por_alistar'] ?? 0) + Number(e['alistado'] ?? 0) + Number(e['despachado'] ?? 0), color: 'var(--st-ruta)' },
+      { etiqueta: 'En curso', valor: Number(e['por_alistar'] ?? 0) + Number(e['alistado'] ?? 0) + Number(e['novedad'] ?? 0) + Number(e['despachado'] ?? 0), color: 'var(--st-ruta)' },
       { etiqueta: 'Cancelados', valor: Number(r?.cancelados ?? 0), color: 'var(--st-cancelado)' },
     ];
   });
@@ -628,14 +631,16 @@ export class InicioPage implements OnInit, OnDestroy {
   // ------------------------------------------------------ Necesita atención
   private async cargarAtencion(): Promise<void> {
     const db = this.sb.client;
-    const [cuadres, porAlistar, alistados, negativos, bajos] = await Promise.all([
+    const [cuadres, porAlistar, alistados, negativos, bajos, conteos] = await Promise.all([
       this.ps.cuadresPendientes(),
       db.from('pedidos').select('created_at', { count: 'exact' }).eq('estado', 'por_alistar').order('created_at').limit(1),
-      db.from('pedidos').select('alistado_at', { count: 'exact' }).eq('estado', 'alistado').order('alistado_at').limit(1),
+      db.from('pedidos').select('alistado_at').eq('estado', 'alistado').order('alistado_at').limit(1),
       db.from('productos').select('id, nombre, stock', { count: 'exact' }).eq('activo', true).eq('controla_stock', true)
         .lt('stock', 0).order('stock').limit(5),
       db.from('productos').select('id, nombre, stock', { count: 'exact' }).eq('activo', true).eq('controla_stock', true)
         .gte('stock', 0).lt('stock', STOCK_BAJO).order('stock').limit(5),
+      // Alistados y "con novedad" (devueltos por el mensajero) se cuentan aparte
+      this.ps.conteoPorEstado(),
     ]);
     for (const x of [porAlistar, alistados, negativos, bajos]) if (x.error) throw x.error;
     this.cuadres.set(cuadres);
@@ -664,7 +669,7 @@ export class InicioPage implements OnInit, OnDestroy {
       });
     }
 
-    const nAlistados = alistados.count ?? 0;
+    const nAlistados = conteos['alistado'] ?? 0;
     if (nAlistados) {
       const viejo = (alistados.data ?? [])[0] as { alistado_at: string | null } | undefined;
       tareas.push({
@@ -675,6 +680,19 @@ export class InicioPage implements OnInit, OnDestroy {
         accion: 'Despachar',
         ruta: '/app/pedidos',
         query: { estado: 'alistado' },
+      });
+    }
+
+    const nNovedad = conteos['novedad'] ?? 0;
+    if (nNovedad) {
+      tareas.push({
+        tipo: 'novedad',
+        titulo: nNovedad === 1 ? '1 pedido con novedad' : `${nNovedad} pedidos con novedad`,
+        detalle: 'El mensajero los devolvió sin entregar',
+        monto: null,
+        accion: 'Revisar',
+        ruta: '/app/pedidos',
+        query: { estado: 'novedad' },
       });
     }
 

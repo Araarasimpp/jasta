@@ -548,6 +548,14 @@ select.inp,
   background: var(--info);
 }
 
+.estado.novedad {
+  color: var(--danger);
+}
+
+.estado.novedad::before {
+  background: var(--danger);
+}
+
 .estado.despachado {
   color: var(--st-ruta-text);
 }

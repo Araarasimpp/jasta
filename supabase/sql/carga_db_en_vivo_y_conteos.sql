@@ -89,3 +89,19 @@ begin
   d := replace(d, '-- Cuántos pedidos hay en cada estado', '-- Cuántos pedidos hay en cada estado (los alistados devueltos con novedad cuentan aparte, como ''novedad'')');
   execute d;
 end $$;
+
+-- 7) resumen (Inicio) y resumen_operacion (Tablero): en por_estado los alistados devueltos con
+--    novedad van aparte como 'novedad' (no se suman a 'alistado').
+do $$
+declare d text;
+  nov text := 'case when estado = ''alistado'' and novedad_at is not null and (alistado_at is null or novedad_at > alistado_at) then ''novedad'' else estado::text end';
+  a1 text := 'select estado, count(*) n from public.pedidos where estado not in (''entregado'',''cancelado'') group by estado';
+  a2 text := 'select estado, count(*) n from public.pedidos where canal <> ''local'' and estado in (''por_alistar'', ''alistado'', ''despachado'') group by estado';
+begin
+  d := replace(pg_get_functiondef('public.resumen(date,date)'::regprocedure), chr(13), '');
+  if strpos(d, a1) = 0 then raise exception 'ancla resumen'; end if;
+  execute replace(d, a1, 'select ' || nov || ' estado, count(*) n from public.pedidos where estado not in (''entregado'',''cancelado'') group by 1');
+  d := replace(pg_get_functiondef('public.resumen_operacion(date)'::regprocedure), chr(13), '');
+  if strpos(d, a2) = 0 then raise exception 'ancla operacion'; end if;
+  execute replace(d, a2, 'select ' || nov || ' estado, count(*) n from public.pedidos where canal <> ''local'' and estado in (''por_alistar'', ''alistado'', ''despachado'') group by 1');
+end $$;

@@ -15,7 +15,8 @@ interface Operacion {
   despachados: number;
   entregados: number;
   locales: number;
-  por_estado: Partial<Record<'por_alistar' | 'alistado' | 'despachado', number>>;
+  /** 'novedad': alistados que el mensajero devolvió con novedad (no se cuentan en 'alistado') */
+  por_estado: Partial<Record<'por_alistar' | 'alistado' | 'novedad' | 'despachado', number>>;
   sin_rotulo: number;
   min_alistar: number | null;
   mas_antiguo: string | null;
@@ -42,6 +43,8 @@ interface Operacion {
       @media (hover: hover) { a.kpi:hover { background: var(--hover); } }
       .kpi .estado { align-self: flex-start; }
       .kpi.urgente .kpi-valor { color: var(--st-pendiente-text); }
+      .kpis-cinco { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+      @media (max-width: 900px) { .kpis-cinco { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
       .chips-hoy { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
       .mini { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
       .mini span { font-size: 12px; color: var(--text-muted); }
@@ -107,7 +110,7 @@ interface Operacion {
       </div>
 
       <!-- Lo que falta mover ahora -->
-      <div class="kpis" role="list" [attr.aria-busy]="cargando()">
+      <div class="kpis kpis-cinco" role="list" [attr.aria-busy]="cargando()">
         <a class="kpi kpi-principal" [class.urgente]="(o()?.por_estado?.por_alistar ?? 0) > 0" role="listitem" routerLink="/app/pedidos" [queryParams]="{ estado: 'por_alistar' }">
           <span class="kpi-label">Por alistar</span>
           <span class="kpi-valor num">{{ cargando() ? '…' : numero(o()?.por_estado?.por_alistar ?? 0) }}</span>
@@ -117,6 +120,11 @@ interface Operacion {
           <span class="kpi-label">Alistados sin despachar</span>
           <span class="kpi-valor num">{{ numero(o()?.por_estado?.alistado ?? 0) }}</span>
           <span class="kpi-nota">Esperan mensajero</span>
+        </a>
+        <a class="kpi" [class.urgente]="(o()?.por_estado?.novedad ?? 0) > 0" role="listitem" routerLink="/app/pedidos" [queryParams]="{ estado: 'novedad' }">
+          <span class="kpi-label">Con novedad</span>
+          <span class="kpi-valor num">{{ numero(o()?.por_estado?.novedad ?? 0) }}</span>
+          <span class="kpi-nota">Volvieron sin entregar</span>
         </a>
         <a class="kpi" role="listitem" routerLink="/app/pedidos" [queryParams]="{ estado: 'despachado' }">
           <span class="kpi-label">En ruta</span>
