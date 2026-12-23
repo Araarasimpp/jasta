@@ -79,13 +79,17 @@
           <span class="c-menu"></span>
         </div>
 
-        @for (g of grupos(); track g.estado) {
-          <section class="group" [attr.aria-label]="g.etiqueta">
+        @for (g of grupos(); track g.clave) {
+          <section class="group" [class.group-novedad]="g.novedad" [attr.aria-label]="g.etiqueta">
             <div class="group-head">
               @if (gestiona()) {
                 <input type="checkbox" class="check" [checked]="grupoSeleccionado(g)" (change)="alternarGrupo(g)" [attr.aria-label]="'Seleccionar ' + g.etiqueta" />
               }
-              <app-estado-icon [estado]="g.estado"></app-estado-icon>
+              @if (g.novedad) {
+                <ion-icon class="icono-novedad" name="alert-circle-outline" aria-hidden="true"></ion-icon>
+              } @else {
+                <app-estado-icon [estado]="g.estado"></app-estado-icon>
+              }
               <span class="group-name">{{ g.etiqueta }}</span>
               <span class="num group-count">{{ g.total }}</span>
               <span class="num group-sum" [title]="g.completo ? '' : 'Suma de los pedidos de esta página'">

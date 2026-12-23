@@ -324,6 +324,16 @@
   margin-right: 2px;
 }
 
+// Alistados que volvieron con novedad: grupo aparte, en rojo, para atenderlos primero
+.group-novedad .group-head {
+  background: var(--danger-wash);
+  color: var(--danger);
+}
+.icono-novedad {
+  font-size: 18px;
+  color: var(--danger);
+}
+
 .group-name {
   font-size: 12px;
   font-weight: 650;

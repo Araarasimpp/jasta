@@ -27,7 +27,11 @@ import { FotoCatalogo, ProductoDetalleComponent, galeriaProducto } from '../cata
 type Filtro = EstadoPedido | 'todos';
 
 interface Grupo {
+  /** Clave única del grupo (los alistados se parten en "Con novedad" y "Alistados") */
+  clave: string;
   estado: EstadoPedido;
+  /** Alistados que el mensajero devolvió reportando una novedad */
+  novedad?: boolean;
   etiqueta: string;
   pedidos: Pedido[];
   /** Cuántos hay en total con estos filtros (puede ser más que los de esta página) */
@@ -136,16 +140,34 @@ export class PedidosPage implements OnInit, OnDestroy {
           this.nombreMensajero(a).localeCompare(this.nombreMensajero(b), 'es') || (ruta.get(a.id) ?? 1e9) - (ruta.get(b.id) ?? 1e9));
       }
       const total = Math.max(conteos[estado] ?? 0, pedidos.length);
-      return {
+      const grupo = (clave: string, etiqueta: string, lista: Pedido[], tot: number, novedad = false): Grupo => ({
+        clave,
         estado,
-        etiqueta: ETIQUETA_GRUPO[estado],
-        pedidos,
-        total,
-        subtotal: pedidos.reduce((s, p) => s + Number(p.total || 0), 0),
-        completo: pedidos.length >= total,
-      };
-    }).filter((g) => g.pedidos.length);
+        novedad,
+        etiqueta,
+        pedidos: lista,
+        total: tot,
+        subtotal: lista.reduce((s, p) => s + Number(p.total || 0), 0),
+        completo: lista.length >= tot,
+      });
+      // Los alistados que volvieron con novedad van aparte (arriba), para atenderlos primero
+      if (estado === 'alistado') {
+        const conNovedad = pedidos.filter((p) => this.volvioConNovedad(p));
+        const resto = pedidos.filter((p) => !this.volvioConNovedad(p));
+        return [
+          grupo('novedad', 'Con novedad', conNovedad, conNovedad.length, true),
+          grupo(estado, ETIQUETA_GRUPO[estado], resto, Math.max(total - conNovedad.length, resto.length)),
+        ];
+      }
+      return [grupo(estado, ETIQUETA_GRUPO[estado], pedidos, total)];
+    }).flat().filter((g) => g.pedidos.length);
   });
+
+  /** Alistado que el mensajero devolvió con una novedad (después de alistarlo) */
+  volvioConNovedad(p: Pedido): boolean {
+    if (p.estado !== 'alistado' || !p.novedad_at) return false;
+    return !p.alistado_at || p.novedad_at > p.alistado_at;
+  }
   visibles = computed(() => this.grupos().flatMap((g) => g.pedidos));
   /** Los seleccionados en el orden en que se fueron marcando (así se le asignan al mensajero) */
   selPedidos = computed(() => {
