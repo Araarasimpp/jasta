@@ -56,3 +56,17 @@ returns jsonb language sql stable security invoker set search_path to '' as $$
 $$;
 revoke execute on function public.conteo_pedidos(timestamptz,timestamptz,text,bigint,text,text,bigint[]) from public, anon;
 grant execute on function public.conteo_pedidos(timestamptz,timestamptz,text,bigint,text,text,bigint[]) to authenticated;
+
+-- 3) cuadres_pendientes_dia: índice para los entregados sin cuadre y permisos evaluados una sola vez
+--    (antes revisaba los roles fila por fila: ~250 ms, ahora ~8 ms).
+create index if not exists pedidos_sin_cuadre_idx on public.pedidos (mensajero_id) where estado = 'entregado' and cuadre_id is null;
+do $$
+declare d text; a text := 'and (public.tiene_rol(''admin'') or public.tiene_rol(''cuadres'') or p.mensajero_id = public.mi_usuario_id())';
+begin
+  d := replace(pg_get_functiondef('public.cuadres_pendientes_dia()'::regprocedure), chr(13), '');
+  if strpos(d, a) = 0 then raise exception 'ancla no encontrada'; end if;
+  execute replace(d, a, 'and ((select public.tiene_rol(''admin'')) or (select public.tiene_rol(''cuadres'')) or p.mensajero_id = (select public.mi_usuario_id()))');
+end $$;
+
+-- 4) El historial de tareas automáticas (cron) solo guarda 3 días
+select cron.schedule('limpiar-historial-cron', '37 8 * * *', $$delete from cron.job_run_details where end_time < now() - interval '3 days'$$);
