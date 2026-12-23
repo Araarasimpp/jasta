@@ -6,7 +6,8 @@ import { Component, OnDestroy, OnInit, signal } from '@angular/core';
  * publicó una versión con novedades, comparando la marca <meta name="jasta-aviso"> de
  * index.html (la última novedad, puesta al publicar) con la que está cargada. Si cambió,
  * aparece arriba un aviso con el botón para actualizar. Las publicaciones sin novedad
- * no cambian la marca y no avisan.
+ * no cambian la marca y no avisan: esas se cargan solas, sin preguntar, al volver a la app
+ * (si cambió el archivo principal y no se está llenando un pedido).
  */
 @Component({
   selector: 'app-nueva-version',
@@ -37,6 +38,8 @@ import { Component, OnDestroy, OnInit, signal } from '@angular/core';
 export class NuevaVersionComponent implements OnInit, OnDestroy {
   hay = signal(false);
   private actual = NuevaVersionComponent.principalCargado();
+  /** Archivo principal cargado (main-XXXX.js): si en el servidor cambió, hay versión nueva */
+  private codigo = document.querySelector<HTMLScriptElement>('script[src*="main-"]')?.getAttribute('src')?.match(/main-[\w-]+\.js/)?.[0] ?? null;
   private reloj?: ReturnType<typeof setInterval>;
   private callarHasta = 0;
 
@@ -71,7 +74,7 @@ export class NuevaVersionComponent implements OnInit, OnDestroy {
   };
 
   private alVolver = (): void => {
-    if (document.visibilityState === 'visible') void this.revisar();
+    if (document.visibilityState === 'visible') void this.revisar(true);
   };
 
   private static principalCargado(): string | null {
@@ -79,13 +82,19 @@ export class NuevaVersionComponent implements OnInit, OnDestroy {
     return marca && marca !== 'dev' ? marca : null;
   }
 
-  private async revisar(): Promise<void> {
+  private async revisar(volviendo = false): Promise<void> {
     if (this.hay() || Date.now() < this.callarHasta) return;
     try {
       const r = await fetch('/index.html?v=' + Date.now(), { cache: 'no-store' });
       const html = await r.text();
       const nuevo = html.match(/name="jasta-aviso" content="([^"]+)"/)?.[1];
       if (nuevo && nuevo !== 'dev' && nuevo !== this.actual) this.hay.set(true);
+      else if (volviendo && document.visibilityState === 'visible') {
+        // Versión sin novedad: al volver a la app se carga sola (sin interrumpir un pedido a medio llenar)
+        const codigo = html.match(/main-[\w-]+\.js/)?.[0];
+        const llenando = /\/pedidos\/(nuevo|\d+\/editar)/.test(location.pathname);
+        if (codigo && this.codigo && codigo !== this.codigo && !llenando) location.reload();
+      }
     } catch {
       /* sin internet: se revisa la próxima vez */
     }
