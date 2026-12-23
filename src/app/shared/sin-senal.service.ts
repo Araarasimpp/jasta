@@ -42,7 +42,7 @@ async function conTabla<T>(modo: IDBTransactionMode, f: (t: IDBObjectStore) => I
 export function esErrorDeRed(e: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
   const m = String((e as { message?: string })?.message ?? e ?? '');
-  return /failed to fetch|networkerror|load failed|network request failed|fetch failed|err_internet|timeout/i.test(m);
+  return /failed to fetch|networkerror|load failed|network request failed|fetch failed|err_internet|timeout|sin señal|aborted/i.test(m);
 }
 
 /**

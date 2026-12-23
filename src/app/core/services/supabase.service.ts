@@ -9,9 +9,21 @@ function fetchConLimite(url: RequestInfo | URL, opciones: RequestInit = {}): Pro
   // Las subidas de fotos y comprobantes pueden tardar más con mala señal
   if (dir.includes('/storage/v1/object') && opciones.method && opciones.method !== 'GET') return fetch(url, opciones);
   const limite = new AbortController();
-  const reloj = setTimeout(() => limite.abort(), 20000);
+  let vencio = false;
+  const reloj = setTimeout(() => { vencio = true; limite.abort(); }, 20000);
   opciones.signal?.addEventListener('abort', () => limite.abort());
-  return fetch(url, { ...opciones, signal: limite.signal }).finally(() => clearTimeout(reloj));
+  return fetch(url, { ...opciones, signal: limite.signal })
+    .catch((e: unknown) => {
+      // En vez de "AbortError: Fetch is aborted" se muestra un aviso entendible
+      // (Supabase lo muestra como "nombre: mensaje")
+      if (vencio) {
+        const err = new Error('el internet está muy lento y no respondió. Intenta de nuevo.');
+        err.name = 'Sin señal';
+        throw err;
+      }
+      throw e;
+    })
+    .finally(() => clearTimeout(reloj));
 }
 
 const CLAVE_USUARIO = 'jasta-usuario';
