@@ -70,3 +70,8 @@ end $$;
 
 -- 4) El historial de tareas automáticas (cron) solo guarda 3 días
 select cron.schedule('limpiar-historial-cron', '37 8 * * *', $$delete from cron.job_run_details where end_time < now() - interval '3 days'$$);
+
+-- 5) pedidos ya no va por postgres_changes (usa el aviso de arriba) y usuarios no lo escucha nadie:
+--    se sacan de la publicación de Realtime para que no revise cada cambio para cada conectado.
+alter publication supabase_realtime drop table public.pedidos;
+alter publication supabase_realtime drop table public.usuarios;
