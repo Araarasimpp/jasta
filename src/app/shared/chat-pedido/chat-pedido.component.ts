@@ -418,27 +418,21 @@ export class ChatPedidoComponent implements OnInit, AfterViewInit, OnDestroy {
       `chat-${this.pedidoId}`,
       (c) =>
         c
-          .on(
-            'postgres_changes',
-            { event: 'INSERT', schema: 'public', table: 'pedido_mensajes', filter: `pedido_id=eq.${this.pedidoId}` },
-            (payload) => {
-              const m = payload.new as Mensaje;
+          // La base de datos manda cada mensaje y cada lectura al canal privado del chat
+          .on('broadcast', { event: 'mensaje' }, (ev) => {
+              const m = ev['payload'] as Mensaje;
               this.agregar(m);
               void this.avisos.marcarMensajesLeidos(this.pedidoId);
               if (m.autor_id !== this.yo()) this.marcarLeido();
-            }
-          )
+            })
           // Los chulos de mis mensajes cambian al instante cuando al otro le llegan o los lee
-          .on(
-            'postgres_changes',
-            { event: '*', schema: 'public', table: 'pedido_chat_lecturas', filter: `pedido_id=eq.${this.pedidoId}` },
-            (payload) => {
-              const l = payload.new as Lectura;
-              if (!l?.usuario_id) return;
-              this.lecturas.update((lista) => [...lista.filter((x) => x.usuario_id !== l.usuario_id), l]);
-            }
-          ),
-      () => void this.cargar(true)
+          .on('broadcast', { event: 'lectura' }, (ev) => {
+            const l = ev['payload'] as Lectura;
+            if (!l?.usuario_id) return;
+            this.lecturas.update((lista) => [...lista.filter((x) => x.usuario_id !== l.usuario_id), l]);
+          }),
+      () => void this.cargar(true),
+      true
     );
     this.canalEscribe = this.sb.client
       .channel(`escribiendo-${this.pedidoId}`, { config: { broadcast: { self: false } } })
@@ -449,10 +443,10 @@ export class ChatPedidoComponent implements OnInit, AfterViewInit, OnDestroy {
         else this.ocultarEscribiendo();
       })
       .subscribe();
-    // Respaldo: mientras el chat está abierto y a la vista, se revisa cada 20 s
+    // Respaldo: mientras el chat está abierto y a la vista, se revisa cada minuto
     this.respaldo = setInterval(() => {
       if (document.visibilityState === 'visible') void this.cargar(true);
-    }, 20000);
+    }, 60000);
   }
 
   ngAfterViewInit(): void {

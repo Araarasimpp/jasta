@@ -525,12 +525,10 @@ export class RecolectorPage implements OnInit, OnDestroy {
     };
     this.cerrarCanal = this.sb.enVivo(
       'recoleccion',
-      (c) =>
-        c
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'recoleccion_bases' }, recargar)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'recoleccion_compras' }, recargar)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'recoleccion_entregas' }, recargar),
-      recargar
+      // La base de datos avisa por el canal privado 'recoleccion' cuando cambia algo
+      (c) => c.on('broadcast', { event: 'cambio' }, recargar),
+      recargar,
+      true
     );
   }
 

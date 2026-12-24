@@ -134,3 +134,49 @@ do $$ begin
   end if;
 end $$;
 alter publication supabase_realtime drop table public.notificaciones;
+
+-- 9) Chat y recolector por canales privados (Broadcast) en vez de postgres_changes
+create or replace function privado.chat_en_vivo() returns trigger
+language plpgsql security definer set search_path to '' as $$
+begin
+  -- Mensajes y chulos de lectura le llegan al canal privado del chat ('chat-<pedido_id>')
+  begin
+    perform realtime.send(to_jsonb(new), case when tg_table_name = 'pedido_mensajes' then 'mensaje' else 'lectura' end,
+                          'chat-' || new.pedido_id, true);
+  exception when others then null;
+  end;
+  return null;
+end $$;
+revoke execute on function privado.chat_en_vivo() from public, anon, authenticated;
+create or replace trigger pedido_mensajes_en_vivo after insert on public.pedido_mensajes
+for each row execute function privado.chat_en_vivo();
+create or replace trigger pedido_chat_lecturas_en_vivo after insert or update on public.pedido_chat_lecturas
+for each row execute function privado.chat_en_vivo();
+
+create or replace function privado.recoleccion_en_vivo() returns trigger
+language plpgsql security definer set search_path to '' as $$
+begin
+  -- Un solo aviso "algo cambió" por transacción al canal privado 'recoleccion'
+  if coalesce(current_setting('jasta.ping_recoleccion', true), '') = txid_current()::text then return null; end if;
+  perform set_config('jasta.ping_recoleccion', txid_current()::text, true);
+  begin
+    perform realtime.send('{}'::jsonb, 'cambio', 'recoleccion', true);
+  exception when others then null;
+  end;
+  return null;
+end $$;
+revoke execute on function privado.recoleccion_en_vivo() from public, anon, authenticated;
+create or replace trigger recoleccion_bases_en_vivo after insert or update or delete on public.recoleccion_bases
+for each row execute function privado.recoleccion_en_vivo();
+create or replace trigger recoleccion_compras_en_vivo after insert or update or delete on public.recoleccion_compras
+for each row execute function privado.recoleccion_en_vivo();
+create or replace trigger recoleccion_entregas_en_vivo after insert or update or delete on public.recoleccion_entregas
+for each row execute function privado.recoleccion_en_vivo();
+
+create policy "participantes escuchan su chat" on realtime.messages for select to authenticated
+  using (case when realtime.topic() ~ '^chat-[0-9]{1,18}$' then public.participa_en_pedido(substr(realtime.topic(), 6)::bigint) else false end);
+create policy "staff escucha recoleccion" on realtime.messages for select to authenticated
+  using (realtime.topic() = 'recoleccion' and (select public.es_staff()));
+
+alter publication supabase_realtime drop table public.pedido_mensajes, public.pedido_chat_lecturas,
+  public.recoleccion_bases, public.recoleccion_compras, public.recoleccion_entregas;
