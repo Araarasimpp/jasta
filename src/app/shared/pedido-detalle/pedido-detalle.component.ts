@@ -412,13 +412,13 @@ export class PedidoDetalleComponent implements OnChanges {
     // Cobrar por link: el admin o la vendedora del pedido
     if (p.estado !== 'cancelado' && !p.pagado_linea && !(p.canal === 'local' && p.estado === 'entregado') && (admin || (p.vendedora_id === yo && this.sb.tiene('vendedora'))))
       out.push({ id: 'cobro', label: p.cobro_estado ? 'Link de pago' : 'Cobrar por link' });
-    // El admin cancela cualquiera; alistamiento (quien despacha) los que aún no se entregan
-    if (p.estado !== 'cancelado' && (admin || (p.estado !== 'entregado' && this.sb.tiene('alistador'))))
+    // El admin cancela cualquiera; a quien el admin le dio el permiso, los que aún no se entregan
+    if (p.estado !== 'cancelado' && (admin || (p.estado !== 'entregado' && this.sb.puede('cancelar-pedidos'))))
       out.push({ id: 'cancelado', label: 'Cancelar pedido', peligro: true });
     if (p.estado !== 'cancelado' && this.sb.tiene('admin', 'alistador'))
       out.push({ id: 'rotulo', label: p.rotulo_impreso_at ? 'Reimprimir rótulo' : 'Imprimir rótulo' });
     if (p.estado !== 'cancelado' && admin) out.push({ id: 'editar', label: 'Editar' });
-    if (p.estado === 'cancelado' && this.sb.tiene('admin', 'alistador')) out.push({ id: 'por_alistar', label: 'Reactivar' });
+    if (p.estado === 'cancelado' && this.sb.puede('cancelar-pedidos')) out.push({ id: 'por_alistar', label: 'Reactivar' });
     if (p.estado === 'entregado' && this.sb.tiene('admin', 'alistador', 'venta_local', 'cuadres'))
       out.push({ id: 'devolucion', label: 'Cambio o garantía' });
     return out;

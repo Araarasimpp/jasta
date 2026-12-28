@@ -1,3 +1,4 @@
+import { clavePermiso } from '../../shared/permisos';
 import { Injectable, computed, signal } from '@angular/core';
 import { createClient, RealtimeChannel, Session, SupabaseClient } from '@supabase/supabase-js';
 import { environment } from '../../../environments/environment';
@@ -263,7 +264,7 @@ export class SupabaseService {
     if (this.tiene('mensajero')) return '/app/mis-entregas';
     if (this.tiene('recolector')) return '/app/recolector';
     // Sin rol, pero con permiso a alguna página de administrador: arranca en la primera
-    const permiso = this.usuario()?.activo ? this.usuario()?.permisos?.[0] : undefined;
+    const permiso = this.usuario()?.activo ? this.usuario()?.permisos?.find((k) => clavePermiso(k)) : undefined;
     if (permiso) return '/app/' + permiso;
     return '/app/espera';
   }

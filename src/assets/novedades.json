@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-28-permiso-cancelar",
+    "fecha": "2026-12-28",
+    "hora": "14:18",
+    "titulo": "Cancelar y reactivar pedidos ahora es un permiso",
+    "cuerpo": "Cancelar y reactivar pedidos ya no viene con el rol de Alistamiento: ahora el admin se lo da a quien quiera. En Usuarios, toca a la persona y en Acciones especiales marca Cancelar y reactivar pedidos. Quien lo tenga ve los botones Cancelar pedido y Reactivar en el pedido y en el menú de Pedidos.",
+    "roles": [
+      "admin",
+      "alistador"
+    ]
+  },
+  {
     "id": "2026-12-28-alistamiento-reactiva",
     "fecha": "2026-12-28",
     "hora": "11:51",

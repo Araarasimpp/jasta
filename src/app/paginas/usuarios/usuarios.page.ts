@@ -8,7 +8,7 @@ import { SupabaseService } from '../../core/services/supabase.service';
 import { PresenciaService } from '../../core/services/presencia.service';
 import { ToastService } from '../../shared/toast/toast.service';
 import { ROLES, Rol, Usuario } from '../../shared/modelos';
-import { PAGINAS_PERMISO } from '../../shared/permisos';
+import { ACCIONES_PERMISO, PAGINAS_PERMISO } from '../../shared/permisos';
 import { mensajeError } from '../../shared/formato';
 import { EsqueletoComponent } from '../../shared/esqueleto/esqueleto.component';
 
@@ -76,7 +76,7 @@ type Filtro = 'activos' | 'sin_rol' | 'inactivos' | 'sin_usar' | 'todos';
                       @if (!u.permisos?.length) { <span class="suave">Sin rol</span> }
                     }
                     @if (u.permisos?.length && !u.roles.includes('admin')) {
-                      <span class="etiqueta etiqueta-permiso">+{{ u.permisos.length }} {{ u.permisos.length === 1 ? 'página' : 'páginas' }}</span>
+                      <span class="etiqueta etiqueta-permiso">+{{ u.permisos.length }} {{ u.permisos.length === 1 ? 'permiso' : 'permisos' }}</span>
                     }
                   </span>
                 </td>
@@ -120,10 +120,17 @@ type Filtro = 'activos' | 'sin_rol' | 'inactivos' | 'sin_usar' | 'todos';
             }
             <span class="seccion-titulo" style="margin-top: 8px">Acceso a páginas de administrador</span>
             @if (rolesSel().includes('admin')) {
-              <p class="ayuda" style="margin: 0">Como es admin, ya entra a todas las páginas.</p>
+              <p class="ayuda" style="margin: 0">Como es admin, ya entra a todas las páginas y puede hacer todo.</p>
             } @else {
               <p class="ayuda" style="margin: 0 0 2px">Para que entre a estas páginas sin hacerla admin. Le aparecen en el menú.</p>
               @for (p of paginas; track p.clave) {
+                <label class="check">
+                  <input type="checkbox" [checked]="permisosSel().includes(p.clave)" (change)="alternarPermiso(p.clave)" />
+                  <span>{{ p.label }}<small>{{ p.ayuda }}</small></span>
+                </label>
+              }
+              <span class="seccion-titulo" style="margin-top: 8px">Acciones especiales</span>
+              @for (p of acciones; track p.clave) {
                 <label class="check">
                   <input type="checkbox" [checked]="permisosSel().includes(p.clave)" (change)="alternarPermiso(p.clave)" />
                   <span>{{ p.label }}<small>{{ p.ayuda }}</small></span>
@@ -198,6 +205,7 @@ export class UsuariosPage implements OnInit {
   sel = signal<Usuario | null>(null);
   rolesSel = signal<Rol[]>([]);
   paginas = PAGINAS_PERMISO;
+  acciones = ACCIONES_PERMISO;
   permisosSel = signal<string[]>([]);
   activoSel = true;
   emailSel = '';

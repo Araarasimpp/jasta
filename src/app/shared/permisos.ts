@@ -25,6 +25,11 @@ export const PAGINAS_PERMISO: PaginaPermiso[] = [
   { clave: 'barrios', label: 'Barrios', ayuda: 'Tarifas de domicilio por barrio.' },
 ];
 
+/** Acciones sueltas que el admin le puede dar a alguien (no son páginas) */
+export const ACCIONES_PERMISO: PaginaPermiso[] = [
+  { clave: 'cancelar-pedidos', label: 'Cancelar y reactivar pedidos', ayuda: 'Cancelar pedidos que aún no se entregan y reactivar los cancelados.' },
+];
+
 const CLAVES = new Set(PAGINAS_PERMISO.map((p) => p.clave));
 
 /** La clave de permiso de una ruta como '/app/gastos' o 'gastos' (null si esa página no se puede dar) */

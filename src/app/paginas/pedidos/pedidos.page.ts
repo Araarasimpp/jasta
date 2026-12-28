@@ -396,9 +396,10 @@ export class PedidosPage implements OnInit, OnDestroy {
     return this.esAdmin() && p.estado !== 'cancelado';
   }
 
-  /** El admin y alistamiento (quien despacha) cancelan pedidos que aún no se entregan */
+  /** El admin, o a quien el admin le dio el permiso, cancela y reactiva pedidos */
+  puedeCancelarReactivar = computed(() => this.sb.puede('cancelar-pedidos'));
   puedeCancelar(p: Pedido): boolean {
-    return this.gestiona() && this.editable(p);
+    return this.puedeCancelarReactivar() && this.editable(p);
   }
 
   private puesto(p: Pedido): number {
@@ -504,7 +505,7 @@ export class PedidosPage implements OnInit, OnDestroy {
     await this.enLote([p], (x) => this.ps.cambiarEstado(x.id, 'cancelado'), 'cancelado(s)');
   }
 
-  /** Un cancelado vuelve a Por alistar (admin y alistamiento) */
+  /** Un cancelado vuelve a Por alistar (el admin o quien tenga el permiso) */
   async reactivar(p: Pedido): Promise<void> {
     this.menuAbierto.set(null);
     if (!confirm(`¿Reactivar el pedido #${p.id} de ${p.cliente_nombre}? Vuelve a Por alistar.`)) return;
