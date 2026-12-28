@@ -8,6 +8,7 @@ import { SupabaseService } from '../../core/services/supabase.service';
 import { PresenciaService } from '../../core/services/presencia.service';
 import { ToastService } from '../../shared/toast/toast.service';
 import { ROLES, Rol, Usuario } from '../../shared/modelos';
+import { PAGINAS_PERMISO } from '../../shared/permisos';
 import { mensajeError } from '../../shared/formato';
 import { EsqueletoComponent } from '../../shared/esqueleto/esqueleto.component';
 
@@ -20,6 +21,7 @@ type Filtro = 'activos' | 'sin_rol' | 'inactivos' | 'sin_usar' | 'todos';
   styles: [
     `
       .roles { display: flex; gap: 4px; flex-wrap: wrap; }
+      .etiqueta-permiso { background: var(--accent-wash, var(--surface-2)); color: var(--accent, inherit); }
       /* Estado como en Discord: verde activo, amarillo ausente, gris desconectado */
       .con-punto { display: inline-flex; align-items: center; gap: 8px; }
       .pres { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: #80848e; }
@@ -71,7 +73,10 @@ type Filtro = 'activos' | 'sin_rol' | 'inactivos' | 'sin_usar' | 'todos';
                     @for (r of u.roles; track r) {
                       <span class="etiqueta">{{ rolLabel(r) }}</span>
                     } @empty {
-                      <span class="suave">Sin rol</span>
+                      @if (!u.permisos?.length) { <span class="suave">Sin rol</span> }
+                    }
+                    @if (u.permisos?.length && !u.roles.includes('admin')) {
+                      <span class="etiqueta etiqueta-permiso">+{{ u.permisos.length }} {{ u.permisos.length === 1 ? 'página' : 'páginas' }}</span>
                     }
                   </span>
                 </td>
@@ -112,6 +117,18 @@ type Filtro = 'activos' | 'sin_rol' | 'inactivos' | 'sin_usar' | 'todos';
                 <input type="checkbox" [checked]="rolesSel().includes(r.id)" (change)="alternar(r.id)" />
                 <span>{{ r.label }}<small>{{ ayudaRol[r.id] }}</small></span>
               </label>
+            }
+            <span class="seccion-titulo" style="margin-top: 8px">Acceso a páginas de administrador</span>
+            @if (rolesSel().includes('admin')) {
+              <p class="ayuda" style="margin: 0">Como es admin, ya entra a todas las páginas.</p>
+            } @else {
+              <p class="ayuda" style="margin: 0 0 2px">Para que entre a estas páginas sin hacerla admin. Le aparecen en el menú.</p>
+              @for (p of paginas; track p.clave) {
+                <label class="check">
+                  <input type="checkbox" [checked]="permisosSel().includes(p.clave)" (change)="alternarPermiso(p.clave)" />
+                  <span>{{ p.label }}<small>{{ p.ayuda }}</small></span>
+                </label>
+              }
             }
             <span class="seccion-titulo" style="margin-top: 8px">Estado</span>
             <label class="check">
@@ -180,6 +197,8 @@ export class UsuariosPage implements OnInit {
   filtro = signal<Filtro>('activos');
   sel = signal<Usuario | null>(null);
   rolesSel = signal<Rol[]>([]);
+  paginas = PAGINAS_PERMISO;
+  permisosSel = signal<string[]>([]);
   activoSel = true;
   emailSel = '';
   nombreNuevo = '';
@@ -273,6 +292,7 @@ export class UsuariosPage implements OnInit {
 
   abrir(u: Usuario): void {
     this.rolesSel.set([...u.roles]);
+    this.permisosSel.set([...(u.permisos ?? [])]);
     this.activoSel = u.activo;
     this.emailSel = u.email ?? '';
     this.sel.set(u);
@@ -300,6 +320,11 @@ export class UsuariosPage implements OnInit {
     await this.cargar();
   }
 
+  alternarPermiso(clave: string): void {
+    const s = this.permisosSel();
+    this.permisosSel.set(s.includes(clave) ? s.filter((x) => x !== clave) : [...s, clave]);
+  }
+
   alternar(r: Rol): void {
     const s = this.rolesSel();
     this.rolesSel.set(s.includes(r) ? s.filter((x) => x !== r) : [...s, r]);
@@ -319,8 +344,19 @@ export class UsuariosPage implements OnInit {
       p_roles: this.rolesSel(),
       p_activo: this.activoSel,
     });
+    if (error) {
+      this.guardando.set(false);
+      return this.toast.error(mensajeError(error));
+    }
+    const antes = [...(u.permisos ?? [])].sort().join(',');
+    if (antes !== [...this.permisosSel()].sort().join(',')) {
+      const r = await this.sb.client.rpc('guardar_permisos', { p_usuario: u.id, p_permisos: this.permisosSel() });
+      if (r.error) {
+        this.guardando.set(false);
+        return this.toast.error(mensajeError(r.error));
+      }
+    }
     this.guardando.set(false);
-    if (error) return this.toast.error(mensajeError(error));
     this.toast.ok('Usuario actualizado');
     this.sel.set(null);
     await this.cargar();

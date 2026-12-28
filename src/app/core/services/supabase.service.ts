@@ -209,6 +209,11 @@ export class SupabaseService {
     return roles.some((r) => mios.includes(r));
   }
 
+  /** ¿Es admin o un admin le dio permiso a esta página? (clave de shared/permisos.ts) */
+  puede(clave: string): boolean {
+    return this.tiene('admin') || !!(this.usuario()?.activo && this.usuario()?.permisos?.includes(clave));
+  }
+
   async login(email: string, password: string, captchaToken?: string) {
     return this.client.auth.signInWithPassword({
       email: email.trim().toLowerCase(),
@@ -257,6 +262,9 @@ export class SupabaseService {
     if (this.tiene('vendedora')) return '/app/mi-panel';
     if (this.tiene('mensajero')) return '/app/mis-entregas';
     if (this.tiene('recolector')) return '/app/recolector';
+    // Sin rol, pero con permiso a alguna página de administrador: arranca en la primera
+    const permiso = this.usuario()?.activo ? this.usuario()?.permisos?.[0] : undefined;
+    if (permiso) return '/app/' + permiso;
     return '/app/espera';
   }
 }

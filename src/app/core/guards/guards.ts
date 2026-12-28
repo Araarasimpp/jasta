@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { SupabaseService } from '../services/supabase.service';
 import { Rol } from '../../shared/modelos';
+import { clavePermiso } from '../../shared/permisos';
 
 /** Sesión de un cliente de la tienda (no es del equipo): su lugar es Mi cuenta, no la app de adentro */
 async function esCliente(sb: SupabaseService): Promise<boolean> {
@@ -19,13 +20,15 @@ export const sesionGuard: CanActivateFn = async () => {
   return (await esCliente(sb)) ? router.parseUrl('/tienda/cuenta') : true;
 };
 
-/** Requiere alguno de los roles dados (se pasan en data.roles) */
+/** Requiere alguno de los roles dados (se pasan en data.roles) o que un admin le haya dado permiso a la página */
 export const rolGuard: CanActivateFn = async (route) => {
   const sb = inject(SupabaseService);
   const router = inject(Router);
   await sb.asegurar();
   const roles = (route.data['roles'] as Rol[] | undefined) ?? [];
   if (!roles.length || sb.tiene(...roles)) return true;
+  const clave = clavePermiso(route.routeConfig?.path);
+  if (clave && sb.puede(clave)) return true;
   return router.parseUrl(sb.inicioSegunRoles());
 };
 

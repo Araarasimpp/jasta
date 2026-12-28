@@ -1,5 +1,15 @@
 [
   {
+    "id": "2026-12-27-permisos-por-pagina",
+    "fecha": "2026-12-27",
+    "hora": "20:10",
+    "titulo": "Dar acceso a páginas sin hacer admin",
+    "cuerpo": "Ahora puedes abrirle a alguien páginas de administrador sin darle el rol Admin. En Usuarios, toca a la persona y en Acceso a páginas de administrador marca las que quieres que vea (por ejemplo Gastos, Cupones o Productos) y guarda. Le aparecen en su menú la próxima vez que abra la app, y solo puede usar esas: el resto sigue cerrado. Usuarios y Configuración siguen siendo solo del admin.",
+    "roles": [
+      "admin"
+    ]
+  },
+  {
     "id": "2026-11-26-tarjetas-compactas",
     "fecha": "2026-11-26",
     "hora": "11:50",

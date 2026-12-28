@@ -72,6 +72,7 @@ import { ToastComponent } from '../shared/toast/toast.component';
 import { AvatarComponent } from '../shared/avatar/avatar.component';
 import { AvisosPanelComponent } from '../shared/avisos/avisos-panel.component';
 import { NotificacionesService } from '../core/services/notificaciones.service';
+import { clavePermiso } from '../shared/permisos';
 import { PresenciaService } from '../core/services/presencia.service';
 
 interface ItemMenu {
@@ -289,7 +290,13 @@ export class ShellComponent implements OnInit, OnDestroy {
 
   menu = computed(() => {
     const roles = this.sb.roles();
-    const items = MENU.filter((m) => m.roles.some((r) => roles.includes(r)) && !m.sinRoles?.some((r) => roles.includes(r)));
+    const items = MENU.filter((m) => {
+      if (m.sinRoles?.some((r) => roles.includes(r))) return false;
+      if (m.roles.some((r) => roles.includes(r))) return true;
+      // Página de administrador que un admin le abrió a esta persona
+      const clave = clavePermiso(m.path);
+      return !!clave && this.sb.puede(clave);
+    });
     // La pantalla principal de cada quien va de primera (en el celular es la primera pestaña)
     const inicio = this.sb.inicioSegunRoles();
     const i = items.findIndex((m) => m.path === inicio);

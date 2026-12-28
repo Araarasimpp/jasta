@@ -20,6 +20,8 @@ export interface Usuario {
   activo: boolean;
   created_at: string;
   avatar_url?: string | null;
+  /** Páginas de administrador que un admin le abrió (ver shared/permisos.ts) */
+  permisos?: string[];
   /** Cuenta borrada: queda solo el nombre para el historial */
   eliminado_at?: string | null;
 }
