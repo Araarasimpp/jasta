@@ -396,8 +396,9 @@ export class PedidosPage implements OnInit, OnDestroy {
     return this.esAdmin() && p.estado !== 'cancelado';
   }
 
+  /** El admin y alistamiento (quien despacha) cancelan pedidos que aún no se entregan */
   puedeCancelar(p: Pedido): boolean {
-    return this.esAdmin() && this.editable(p);
+    return this.gestiona() && this.editable(p);
   }
 
   private puesto(p: Pedido): number {

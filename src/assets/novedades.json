@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-28-alistamiento-cancela",
+    "fecha": "2026-12-28",
+    "hora": "11:46",
+    "titulo": "Alistamiento ya puede cancelar pedidos",
+    "cuerpo": "Quien despacha (rol Alistamiento) ahora puede cancelar pedidos que todavía no se han entregado: en Pedidos, desde el menú de cada pedido, o al abrirlo, con el botón Cancelar pedido. Los entregados solo los puede cancelar el admin.",
+    "roles": [
+      "alistador",
+      "admin"
+    ]
+  },
+  {
     "id": "2026-12-28-garantia-facil",
     "fecha": "2026-12-28",
     "hora": "11:42",

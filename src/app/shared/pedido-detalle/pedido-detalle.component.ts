@@ -409,10 +409,12 @@ export class PedidoDetalleComponent implements OnChanges {
       out.push({ id: 'nacional', label: 'Despachar por transportadora', principal: true });
     if (p.estado === 'despachado' && !p.envio_nacional && (admin || p.mensajero_id === yo))
       out.push({ id: 'entregar', label: 'Entregar', principal: true });
-    // Cancelar y editar: solo el admin (la vendedora solo ve el pedido y su conversación)
+    // Cobrar por link: el admin o la vendedora del pedido
     if (p.estado !== 'cancelado' && !p.pagado_linea && !(p.canal === 'local' && p.estado === 'entregado') && (admin || (p.vendedora_id === yo && this.sb.tiene('vendedora'))))
       out.push({ id: 'cobro', label: p.cobro_estado ? 'Link de pago' : 'Cobrar por link' });
-    if (p.estado !== 'cancelado' && admin) out.push({ id: 'cancelado', label: 'Cancelar pedido', peligro: true });
+    // El admin cancela cualquiera; alistamiento (quien despacha) los que aún no se entregan
+    if (p.estado !== 'cancelado' && (admin || (p.estado !== 'entregado' && this.sb.tiene('alistador'))))
+      out.push({ id: 'cancelado', label: 'Cancelar pedido', peligro: true });
     if (p.estado !== 'cancelado' && this.sb.tiene('admin', 'alistador'))
       out.push({ id: 'rotulo', label: p.rotulo_impreso_at ? 'Reimprimir rótulo' : 'Imprimir rótulo' });
     if (p.estado !== 'cancelado' && admin) out.push({ id: 'editar', label: 'Editar' });
