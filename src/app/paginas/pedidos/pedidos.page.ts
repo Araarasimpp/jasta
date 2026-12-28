@@ -504,6 +504,13 @@ export class PedidosPage implements OnInit, OnDestroy {
     await this.enLote([p], (x) => this.ps.cambiarEstado(x.id, 'cancelado'), 'cancelado(s)');
   }
 
+  /** Un cancelado vuelve a Por alistar (admin y alistamiento) */
+  async reactivar(p: Pedido): Promise<void> {
+    this.menuAbierto.set(null);
+    if (!confirm(`¿Reactivar el pedido #${p.id} de ${p.cliente_nombre}? Vuelve a Por alistar.`)) return;
+    await this.enLote([p], (x) => this.ps.cambiarEstado(x.id, 'por_alistar'), 'reactivado(s)');
+  }
+
   /** Entregado por error o con el comprobante equivocado: vuelve a En ruta con el mismo mensajero */
   async devolverEntrega(p: Pedido): Promise<void> {
     this.menuAbierto.set(null);

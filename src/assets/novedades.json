@@ -1,5 +1,16 @@
 [
   {
+    "id": "2026-12-28-alistamiento-reactiva",
+    "fecha": "2026-12-28",
+    "hora": "11:51",
+    "titulo": "Alistamiento ya puede reactivar pedidos",
+    "cuerpo": "Quien despacha (rol Alistamiento) ahora puede reactivar un pedido cancelado: en Pedidos, desde el menú del pedido (Reactivar pedido) o al abrirlo, con el botón Reactivar. El pedido vuelve a Por alistar.",
+    "roles": [
+      "alistador",
+      "admin"
+    ]
+  },
+  {
     "id": "2026-12-28-alistamiento-cancela",
     "fecha": "2026-12-28",
     "hora": "11:46",
