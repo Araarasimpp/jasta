@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { IonIcon } from '@ionic/angular';
 import { addIcons } from 'ionicons';
-import { add, receiptOutline } from 'ionicons/icons';
+import { add, receiptOutline, shieldCheckmarkOutline } from 'ionicons/icons';
 import { PedidosService } from '../../core/services/pedidos.service';
 import { ToastService } from '../../shared/toast/toast.service';
 import { VentaLocalDetalleComponent } from './venta-local-detalle.component';
@@ -37,7 +37,10 @@ type Metodo = 'todos' | 'efectivo' | 'transferencia' | 'mixto';
     <div class="vista">
       <div class="vista-head">
         <h1>Ventas del local <small class="num">{{ numero(ventas().length) }}</small></h1>
-        <a class="b b-pri" routerLink="/app/venta-local"><ion-icon name="add"></ion-icon>Nueva venta</a>
+        <span style="display: flex; gap: 8px">
+          <a class="b" routerLink="/app/devoluciones" [queryParams]="{ garantia: 1 }"><ion-icon name="shield-checkmark-outline"></ion-icon>Garantía</a>
+          <a class="b b-pri" routerLink="/app/venta-local"><ion-icon name="add"></ion-icon>Nueva venta</a>
+        </span>
       </div>
       <div class="barra">
         <app-dia (cambio)="cambiarRango($event)"></app-dia>
@@ -123,7 +126,7 @@ export class VentasLocalPage implements OnInit, OnDestroy {
   numero = numero;
 
   constructor() {
-    addIcons({ add, receiptOutline });
+    addIcons({ add, receiptOutline, shieldCheckmarkOutline });
   }
 
   ngOnInit(): void {

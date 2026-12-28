@@ -2,7 +2,7 @@ import { IonIcon } from '@ionic/angular';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { addIcons } from 'ionicons';
-import { closeOutline, printOutline } from 'ionicons/icons';
+import { closeOutline, printOutline, shieldCheckmarkOutline } from 'ionicons/icons';
 import { DevolucionParaRotulo, cobroDe, crearEnvioDevolucion, especialDe, especialDeEnvio, imprimirRotuloEnvio } from '../../shared/rotulo/rotulo-devolucion';
 import { GarantiasAlertaService } from '../../shared/garantias-alerta/garantias-alerta.service';
 import { SupabaseService } from '../../core/services/supabase.service';
@@ -14,6 +14,8 @@ import { urlsComprobantes } from '../../shared/comprobantes';
 import { mensajeError, pesos } from '../../shared/formato';
 import { formatoFechaCO, formatoHoraCO, hoyColombiaISO } from '../../shared/fecha-colombia';
 import { EsqueletoComponent } from '../../shared/esqueleto/esqueleto.component';
+import { GarantiaFacilComponent } from '../../shared/garantia-facil/garantia-facil.component';
+import { ActivatedRoute, Router } from '@angular/router';
 
 interface Devolucion {
   id: number;
@@ -89,7 +91,7 @@ const ESTADOS_GARANTIA = [
 @Component({
   selector: 'app-devoluciones',
   standalone: true,
-  imports: [EsqueletoComponent, PedidoDetalleComponent, RangoComponent, FormsModule, IonIcon],
+  imports: [EsqueletoComponent, PedidoDetalleComponent, RangoComponent, FormsModule, IonIcon, GarantiaFacilComponent],
   styleUrls: ['../../shared/ui.scss'],
   styles: [
     `
@@ -146,9 +148,10 @@ const ESTADOS_GARANTIA = [
     <div class="page">
       <div class="head">
         <div><p class="fecha">{{ etiqueta() }}</p><h1>Cambios y garantías</h1></div>
+        <button type="button" class="b b-pri" (click)="nuevaGarantia.set(true)"><ion-icon name="shield-checkmark-outline" aria-hidden="true"></ion-icon>Nueva garantía</button>
       </div>
       <app-rango inicial="mes" (cambio)="cambiarRango($event)"></app-rango>
-      <p class="ayuda" style="margin: 0">Para registrar uno, abre el pedido entregado y toca <strong>Cambio o garantía</strong>. Cada uno tiene su rótulo para el mensajero. En el negocio no se devuelve plata.</p>
+      <p class="ayuda" style="margin: 0">Para una garantía toca <strong>Nueva garantía</strong> y sigue los pasos. Para un cambio, abre el pedido entregado y toca <strong>Cambio o garantía</strong>. Cada uno tiene su rótulo para el mensajero. En el negocio no se devuelve plata.</p>
 
       @if (pendientes().length) {
         <section class="panel pend" aria-labelledby="t-pend">
@@ -275,6 +278,10 @@ const ESTADOS_GARANTIA = [
     @if (abierto(); as id) {
       <app-pedido-detalle [pedidoId]="id" (cerrar)="abierto.set(null)" (cambiado)="cargar()"></app-pedido-detalle>
     }
+
+    @if (nuevaGarantia()) {
+      <app-garantia-facil (cerrar)="cerrarGarantia()" (listo)="cargar(); cargarPendientes()"></app-garantia-facil>
+    }
   `,
 })
 export class DevolucionesPage {
@@ -283,8 +290,18 @@ export class DevolucionesPage {
   private visor = inject(VisorService);
   private alerta = inject(GarantiasAlertaService);
 
+  private router = inject(Router);
+  /** Asistente paso a paso para registrar una garantía (también se abre con ?garantia=1) */
+  nuevaGarantia = signal(inject(ActivatedRoute).snapshot.queryParamMap.get('garantia') === '1');
+
   constructor() {
-    addIcons({ closeOutline, printOutline });
+    addIcons({ closeOutline, printOutline, shieldCheckmarkOutline });
+  }
+
+  cerrarGarantia(): void {
+    this.nuevaGarantia.set(false);
+    // Sin el ?garantia=1, para que al volver a esta página no se abra otra vez
+    void this.router.navigate([], { queryParams: { garantia: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   lista = signal<Devolucion[]>([]);
